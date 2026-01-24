@@ -8,6 +8,14 @@ See [the web page](https://uofa-cmput404.github.io/general/project.html) for a d
 
 Make a distributed social network!
 
+## Teammates
+Waylon
+Tabrez
+Andy
+Will
+Aditi
+Oreva
+
 ## License
 
 * Choose an OSI approved license, name it here, and copy the license text to a file called `LICENSE`.
