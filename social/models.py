@@ -39,7 +39,7 @@ class Author(models.Model):
     host = models.URLField(max_length=512, db_index=True, blank=True)
 
     # Profile fields
-    display_name = models.CharField(max_length=255)
+    display_name = models.CharField(max_length=255, default="")
     github = models.URLField(blank=True)
     profile_image = models.URLField(blank=True)
     web = models.URLField(max_length=512, blank=True)
