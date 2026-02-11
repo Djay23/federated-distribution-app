@@ -267,6 +267,60 @@ class Likes(models.Model):
     '''
     pass
 
+class FollowRequest(models.Model):
+    """
+    Handles the sending of follow requests from actor to object. Stores request status
+    actor: author sending request
+    object: author receiving request
+    status: saves as PENDING, ACCEPTED, REJECTED
+    """
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        ACCEPTED = "ACCEPTED", "Accepted"
+        REJECTED = "REJECTED", "Rejected"
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    fqid = models.URLField(max_length=512, unique=True, blank=True)
+
+    #Author sending follow request
+    actor = models.ForeignKey(
+        "Author", 
+        on_delete=models.CASCADE,
+        related_name="sent_follow_requests",
+    )
+    #Indiviudal receiving follow request
+    object = models.ForeignKey(
+        "Author",
+        on_delete=models.CASCADE,
+        related_name="receive_follow_requests",
+    )
+    #Msg summary for user: Alice sent a follow request to Bob
+    msg_summary = models.CharField(max_length=500, blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True
+    )
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        constraints = [
+            #Ensure that an actor can only send one follow request to an object
+            models.UniqueConstraint(
+                fields=["actor", "object"],
+                name="unique_follow_request_sender_receiver"
+            ),
+        ]
+        #Lookup table for pending requests for object and sent requests by actor
+        indexes = [
+            models.Index(fields=["object", "status"], name="idx_follow_req_obj_status"),
+            models.Index(fields=["actor", "status"], name="idx_follow_req_actor_status"),
+        ]
+
+    def __str__(self) -> str:
+        return f"FollowRequest({self.actor} sent to {self.object}, {self.status})"
+
 
 # class Node(models.Model):
 #     """
