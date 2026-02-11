@@ -1,6 +1,9 @@
+import uuid
+
 from django.db import models
 from django.utils import timezone
-
+from django.contrib.auth.models import User
+from django.conf import settings
 
 class EntryVisibility(models.TextChoices):
     PUBLIC = "PUBLIC", "Public"
@@ -18,14 +21,88 @@ class EntryContentType(models.TextChoices):
 
 # Create your models here.
 class Author(models.Model):
-    '''
-    Docstring for Author
-    
-    :var TODO: Description
-    :var note: Description
-    :vartype note: on
-    '''
-    pass
+    """
+    Federated identity for a person who can create Entries, Comments, Likes.
+
+    Key ideas:
+    - Internal PK is UUID (easy + avoids circular URL issues).
+    - Federated identity is `fqid` (full API URL). Your API serializer should output this as "id".
+    - Local authors: is_local=True and user is set.
+    - Remote authors: is_local=False and user is NULL.
+    """
+
+    # Internal identity (DB)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
+    # Federated identity + routing
+    fqid = models.URLField(max_length=512, unique=True, blank=True)
+    host = models.URLField(max_length=512, db_index=True, blank=True)
+
+    # Profile fields
+    display_name = models.CharField(max_length=255, default="")
+    github = models.URLField(blank=True)
+    profile_image = models.URLField(blank=True)
+    web = models.URLField(max_length=512, blank=True)
+
+    # Critical field for fast logic/queries
+    is_local = models.BooleanField(default=True, db_index=True)
+
+    # Only local authors have a Django auth account
+    user = models.OneToOneField(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="author_profile",
+    )
+
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["is_local", "host"], name="idx_author_local_host"),
+            models.Index(fields=["host", "display_name"], name="idx_author_host_name"),
+        ]
+
+    def save(self, *args, **kwargs):
+        """
+        For local authors, auto-fill fqid/host/web if missing.
+        Uses a direct DB update after first save to avoid recursion issues.
+        """
+        super().save(*args, **kwargs)
+
+        if not self.is_local:
+            return
+
+        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+        if not base:
+            # If BASE_URL isn't set, don't guess—leave fields as-is.
+            return
+
+        api_host = f"{base}/api/"
+        author_api = f"{api_host}authors/{self.id}"
+        author_web = f"{base}/authors/{self.id}"
+
+        updates = {}
+        if not self.host:
+            updates["host"] = api_host
+        if not self.fqid:
+            updates["fqid"] = author_api
+        if not self.web:
+            updates["web"] = author_web
+
+        if updates:
+            Author.objects.filter(pk=self.pk).update(**updates)
+            # Keep the in-memory instance consistent too
+            for k, v in updates.items():
+                setattr(self, k, v)
+
+    def is_remote(self) -> bool:
+        return not self.is_local
+
+    def __str__(self) -> str:
+        return f"Author({self.display_name})"
 
 
 class Entry(models.Model):
