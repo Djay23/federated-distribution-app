@@ -7,9 +7,10 @@ from django.conf.urls.static import static
 
 # Define URL patterns
 urlpatterns = [
-    path('home/', home, name="home"),                 # Home page
+    path('home/', home_page, name="home"),                 # Home page
     path('login/', login_page, name='login_page'),    # Login page
     path('register/', register_page, name='register'),# Registration page
+    path('logout/', logout_page, name='logout'),      # Logout page
 ]
 
 # Serve media files in development mode

@@ -24,6 +24,14 @@
         </div>
         {% endif %}
 
+        {% if error %}
+        <div class="messages">
+            <div class="message error">
+                {{ error }}
+            </div>
+        </div>
+        {% endif %}
+
         <form method="POST">
             {% csrf_token %}
 
@@ -39,6 +47,10 @@
 
             <button type="submit" class="btn">Login</button>
         </form>
+
+        <div class="register-link" style="margin-top: 15px;">
+            <a href="{% url 'password_reset' %}">Forgot your password?</a>
+        </div>
 
         <div class="register-link">
             Don't have an account? <a href="{% url 'register' %}">Register here</a>

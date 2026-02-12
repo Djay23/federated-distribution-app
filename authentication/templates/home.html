@@ -16,7 +16,10 @@
             <div class="nav-user">
                 {% if user.is_authenticated %}
                 <span>Hello, {{ user.first_name|default:user.username }}!</span>
-                <a href="/admin/logout/" class="logout-btn">Logout</a>
+                <form method="POST" action="{% url 'logout' %}" style="display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn" style="border: none; cursor: pointer;">Logout</button>
+                </form>
                 {% else %}
                 <a href="{% url 'login_page' %}" class="logout-btn">Login</a>
                 {% endif %}
