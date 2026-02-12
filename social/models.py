@@ -243,21 +243,42 @@ class EntryLike(models.Model):
 
 
 class Comment(models.Model):
-    '''
-    TODO: fill in author and entry once andy and oreva are done 
-    note: on delete cascade
-    '''
+    """
+    A comment on an entry. Can be nested (reply to another comment).
+    For federation, fqid provides stable identity across nodes.
+    """
     id = models.BigAutoField(primary_key=True)
-    author = models.ForeignKey("Author", on_delete=models.CASCADE) 
-    entry = models.ForeignKey(Entry, on_delete=models.CASCADE)
+    fqid = models.URLField(max_length=512, unique=True, blank=True)
+    
+    author = models.ForeignKey("Author", on_delete=models.CASCADE, related_name="comments")
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="comments")
+    
     content = models.TextField()
-    content_type = models.CharField(max_length=50)
-    created_at = models.DateTimeField(auto_now_add=True)
+    content_type = models.CharField(max_length=50, choices=EntryContentType.choices, default=EntryContentType.PLAIN)
+    
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
-    is_deleted = models.BooleanField(default=False)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    
+    is_deleted = models.BooleanField(default=False, db_index=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["entry", "created_at"], name="idx_comment_entry_time"),
+            models.Index(fields=["author", "created_at"], name="idx_comment_author_time"),
+            models.Index(fields=["entry", "is_deleted", "created_at"], name="idx_comment_entry_active"),
+        ]
+
+    def soft_delete(self):
+        """
+        Marks this comment as deleted while keeping the row in DB.
+        """
+        self.is_deleted = True
+        self.deleted_at = timezone.now()
+        self.save(update_fields=["is_deleted", "deleted_at", "updated_at"])
 
     def __str__(self):
-        return f'Comment made by {self.author} on Entry {self.entry_id}'
+        return f'Comment by {self.author.display_name} on Entry {self.entry_id}'
 
 
 class Likes(models.Model):
