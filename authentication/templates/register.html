@@ -1,0 +1,109 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'authentication/css/register.css' %}">
+</head>
+
+<body>
+    <div class="container">
+        <h1>Create Account</h1>
+        <p class="subtitle">Join Social Distribution</p>
+
+        {% if messages %}
+        <div class="messages">
+            {% for message in messages %}
+            <div class="message {{ message.tags }}">
+                {{ message }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if form.non_field_errors %}
+        <div class="messages">
+            {% for error in form.non_field_errors %}
+            <div class="message error">
+                {{ error }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <form method="POST">
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" value="{{ form.username.value|default:'' }}" required>
+                {% if form.username.errors %}
+                    {% for error in form.username.errors %}
+                    <span class="error-text">{{ error }}</span>
+                    {% endfor %}
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" value="{{ form.email.value|default:'' }}" required>
+                {% if form.email.errors %}
+                    {% for error in form.email.errors %}
+                    <span class="error-text">{{ error }}</span>
+                    {% endfor %}
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="first_name">First Name</label>
+                <input type="text" id="first_name" name="first_name" value="{{ form.first_name.value|default:'' }}" required>
+                {% if form.first_name.errors %}
+                    {% for error in form.first_name.errors %}
+                    <span class="error-text">{{ error }}</span>
+                    {% endfor %}
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="last_name">Last Name</label>
+                <input type="text" id="last_name" name="last_name" value="{{ form.last_name.value|default:'' }}" required>
+                {% if form.last_name.errors %}
+                    {% for error in form.last_name.errors %}
+                    <span class="error-text">{{ error }}</span>
+                    {% endfor %}
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required>
+                {% if form.password.errors %}
+                    {% for error in form.password.errors %}
+                    <span class="error-text">{{ error }}</span>
+                    {% endfor %}
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="password_confirm">Confirm Password</label>
+                <input type="password" id="password_confirm" name="password_confirm" required>
+                {% if form.password_confirm.errors %}
+                    {% for error in form.password_confirm.errors %}
+                    <span class="error-text">{{ error }}</span>
+                    {% endfor %}
+                {% endif %}
+            </div>
+
+            <button type="submit" class="btn">Create Account</button>
+        </form>
+
+        <div class="login-link">
+            Already have an account? <a href="{% url 'login_page' %}">Login here</a>
+        </div>
+    </div>
+</body>
+
+</html>
