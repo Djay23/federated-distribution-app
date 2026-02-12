@@ -10,7 +10,7 @@ urlpatterns = [
     path('home/', home_page, name="home"),                 # Home page
     path('login/', login_page, name='login_page'),    # Login page
     path('register/', register_page, name='register'),# Registration page
-    path('logout/', logout_page, name='logout'),      # Logout page
+    path('logout/', logout_page, name='logout_page'),      # Logout page
 ]
 
 # Serve media files in development mode

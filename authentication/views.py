@@ -65,9 +65,6 @@ def login_page(request):
     return render(request, 'login.html')
 
 def logout_page(request):
-    '''
-    TODO REDIRECT TO logout.html (tabrez :))
-    '''
     if request.method == 'POST':
         logout(request)
         return redirect('login_page')
