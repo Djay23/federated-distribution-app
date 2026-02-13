@@ -20,7 +20,8 @@ from django.urls import path, include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', include('authentication.urls')),  # Include authentication URLs
+    path('api/', include('social.urls')),
+    path('', include('authentication.urls')),
     path('accounts/', include('django.contrib.auth.urls')),
     path(
         "password-reset/",

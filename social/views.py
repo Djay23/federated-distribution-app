@@ -1,3 +1,142 @@
-from django.shortcuts import render
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
 
-# Create your views here.
+from .models import Author, Entry, EntryLike, Comment, FollowRequest
+from .serializers import (
+    AuthorSerializer,
+    EntrySerializer,
+    EntryCreateSerializer,
+    EntryLikeSerializer,
+    CommentSerializer,
+    CommentCreateSerializer,
+    FollowRequestSerializer,
+)
+
+
+class AuthorViewSet(viewsets.ModelViewSet):
+    queryset = Author.objects.filter(is_local=True)
+    serializer_class = AuthorSerializer
+    lookup_field = "id"
+
+    def list(self, request):
+        pass
+
+    def retrieve(self, request, id=None):
+        pass
+
+    def update(self, request, id=None):
+        pass
+
+    def partial_update(self, request, id=None):
+        pass
+
+
+class EntryViewSet(viewsets.ModelViewSet):
+    queryset = Entry.objects.all()
+    serializer_class = EntrySerializer
+    lookup_field = "serial"
+
+    def get_serializer_class(self):
+        if self.action in ["create", "update", "partial_update"]:
+            return EntryCreateSerializer
+        return EntrySerializer
+
+    def list(self, request, author_id=None):
+        pass
+
+    def create(self, request, author_id=None):
+        pass
+
+    def retrieve(self, request, author_id=None, serial=None):
+        pass
+
+    def update(self, request, author_id=None, serial=None):
+        pass
+
+    def partial_update(self, request, author_id=None, serial=None):
+        pass
+
+    def destroy(self, request, author_id=None, serial=None):
+        pass
+
+
+class EntryLikeViewSet(viewsets.ModelViewSet):
+    queryset = EntryLike.objects.all()
+    serializer_class = EntryLikeSerializer
+
+    def list(self, request, author_id=None, entry_serial=None):
+        pass
+
+    def create(self, request, author_id=None, entry_serial=None):
+        pass
+
+    def destroy(self, request, author_id=None, entry_serial=None, pk=None):
+        pass
+
+
+class CommentViewSet(viewsets.ModelViewSet):
+    queryset = Comment.objects.filter(is_deleted=False)
+    serializer_class = CommentSerializer
+
+    def get_serializer_class(self):
+        if self.action in ["create", "update", "partial_update"]:
+            return CommentCreateSerializer
+        return CommentSerializer
+
+    def list(self, request, author_id=None, entry_serial=None):
+        pass
+
+    def create(self, request, author_id=None, entry_serial=None):
+        pass
+
+    def retrieve(self, request, author_id=None, entry_serial=None, pk=None):
+        pass
+
+    def update(self, request, author_id=None, entry_serial=None, pk=None):
+        pass
+
+    def destroy(self, request, author_id=None, entry_serial=None, pk=None):
+        pass
+
+
+class FollowRequestViewSet(viewsets.ModelViewSet):
+    queryset = FollowRequest.objects.all()
+    serializer_class = FollowRequestSerializer
+    lookup_field = "id"
+
+    def list(self, request, author_id=None):
+        pass
+
+    def create(self, request, author_id=None):
+        pass
+
+    def retrieve(self, request, author_id=None, id=None):
+        pass
+
+    @action(detail=True, methods=["post"])
+    def accept(self, request, author_id=None, id=None):
+        pass
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, author_id=None, id=None):
+        pass
+
+    def destroy(self, request, author_id=None, id=None):
+        pass
+
+
+class FollowersViewSet(viewsets.ViewSet):
+    def list(self, request, author_id=None):
+        pass
+
+    def retrieve(self, request, author_id=None, follower_id=None):
+        pass
+
+    def destroy(self, request, author_id=None, follower_id=None):
+        pass
+
+
+class LikedViewSet(viewsets.ViewSet):
+    def list(self, request, author_id=None):
+        pass
