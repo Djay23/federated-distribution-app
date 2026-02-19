@@ -1,0 +1,43 @@
+<h1>{{ author.display_name }}</h1>
+
+{% if author.profile_image %}
+    <img src="{{ author.profile_image }}" width="200">
+{% endif %}
+
+{% if author.github %}
+    <p>
+        GitHub:
+        <a href="{{ author.github }}">{{ author.github }}</a>
+    </p>
+{% endif %}
+
+<hr>
+
+<h2>Public Posts</h2>
+
+{% for entry in entries %}
+    <div>
+        <h3>{{ entry.title }}</h3>
+        <p>{{ entry.content }}</p>
+        <small>{{ entry.published_at }}</small>
+    </div>
+    <hr>
+{% empty %}
+    <p>No public posts yet.</p>
+{% endfor %}
+
+<h1>{{ author.display_name }}</h1>
+
+{% if author.profile_image %}
+  <img src="{{ author.profile_image }}" width="200">
+{% endif %}
+
+{% if author.github %}
+  <p>
+    GitHub:
+    <a href="{{ author.github }}">{{ author.github }}</a>
+  </p>
+{% endif %}
+
+<p><small>Host: {{ author.host }}</small></p>
+

@@ -1,8 +1,9 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from django.shortcuts import render, get_object_or_404
 
-from .models import Author, Entry, EntryLike, Comment, FollowRequest
+from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility
 from .serializers import (
     AuthorSerializer,
     EntrySerializer,
@@ -140,3 +141,23 @@ class FollowersViewSet(viewsets.ViewSet):
 class LikedViewSet(viewsets.ViewSet):
     def list(self, request, author_id=None):
         pass
+
+
+def author_profile_page(request, author_id):
+    author = get_object_or_404(Author, id=author_id)
+
+    #only show public entries on public profile
+    entries = (
+        author.entries
+        .filter(visibility=EntryVisibility.PUBLIC)
+        .order_by("-published_at")
+    )
+
+    return render(
+        request,
+        "profile.html",
+        {
+            "author": author,
+            "entries": entries,
+        },
+    )
