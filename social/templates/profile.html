@@ -33,6 +33,7 @@
     <small>{{ entry.published_at }}</small>
     {% if is_owner %}
     <p><a href="{% url 'public-author-post-edit-page' author.id entry.serial %}">Edit Post</a></p>
+    <p><a href="{% url 'public-author-post-delete-page' author.id entry.serial %}">Delete Post</a></p>
     {% endif %}
 </div>
 <hr>

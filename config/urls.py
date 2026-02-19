@@ -22,6 +22,7 @@ from social.views import (
     author_profile_edit_page,
     author_post_create_page,
     author_post_edit_page,
+    author_delete_page,
 )
 
 urlpatterns = [
@@ -30,6 +31,7 @@ urlpatterns = [
     path('authors/<uuid:author_id>/edit/', author_profile_edit_page, name='public-author-profile-edit-page'),
     path('authors/<uuid:author_id>/posts/new/', author_post_create_page, name='public-author-post-create-page'),
     path('authors/<uuid:author_id>/posts/<str:serial>/edit/', author_post_edit_page, name='public-author-post-edit-page'),
+    path('authors/<uuid:author_id>/posts/<str:serial>/delete/', author_delete_page, name='public-author-post-delete-page'),
     path('api/', include('social.urls')),
     path('', include('authentication.urls')),
     path('accounts/', include('django.contrib.auth.urls')),
