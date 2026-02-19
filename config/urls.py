@@ -17,13 +17,19 @@ Including another URLconf
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path, include
-from social.views import author_profile_page, author_profile_edit_page, author_post_create_page
+from social.views import (
+    author_profile_page,
+    author_profile_edit_page,
+    author_post_create_page,
+    author_post_edit_page,
+)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('authors/<uuid:author_id>/', author_profile_page, name='public-author-profile-page'),
     path('authors/<uuid:author_id>/edit/', author_profile_edit_page, name='public-author-profile-edit-page'),
     path('authors/<uuid:author_id>/posts/new/', author_post_create_page, name='public-author-post-create-page'),
+    path('authors/<uuid:author_id>/posts/<str:serial>/edit/', author_post_edit_page, name='public-author-post-edit-page'),
     path('api/', include('social.urls')),
     path('', include('authentication.urls')),
     path('accounts/', include('django.contrib.auth.urls')),
