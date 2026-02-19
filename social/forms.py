@@ -1,9 +1,15 @@
 from django import forms
 
-from .models import Author
+from .models import Author, Entry
 
 
 class AuthorProfileForm(forms.ModelForm):
     class Meta:
         model = Author
         fields = ["display_name", "description", "profile_image", "github"]
+
+
+class EntryCreateForm(forms.ModelForm):
+    class Meta:
+        model = Entry
+        fields = ["title", "content", "content_type", "visibility"]

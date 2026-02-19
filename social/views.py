@@ -5,9 +5,11 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseForbidden
 from django.urls import reverse
+from django.conf import settings
+import uuid
 
 from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility
-from .forms import AuthorProfileForm
+from .forms import AuthorProfileForm, EntryCreateForm
 from .serializers import (
     AuthorSerializer,
     EntrySerializer,
@@ -48,10 +50,37 @@ class EntryViewSet(viewsets.ModelViewSet):
         return EntrySerializer
 
     def list(self, request, author_id=None):
-        pass
+        author = get_object_or_404(Author, id=author_id)
+        entries = author.entries.order_by("-published_at")
+
+        if not request.user.is_authenticated or author.user_id != request.user.id:
+            entries = entries.filter(visibility=EntryVisibility.PUBLIC)
+
+        serializer = EntrySerializer(entries, many=True)
+        return Response(serializer.data)
 
     def create(self, request, author_id=None):
-        pass
+        author = get_object_or_404(Author, id=author_id)
+        if not request.user.is_authenticated or author.user_id != request.user.id:
+            return Response({"detail": "You can only create posts for your own profile."}, status=status.HTTP_403_FORBIDDEN)
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        serial = uuid.uuid4().hex
+        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+        if base:
+            fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
+        else:
+            fqid = f"authors/{author.id}/posts/{serial}"
+
+        entry = Entry.objects.create(
+            author=author,
+            fqid=fqid,
+            serial=serial,
+            **serializer.validated_data,
+        )
+        return Response(EntrySerializer(entry).data, status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, author_id=None, serial=None):
         pass
@@ -189,6 +218,40 @@ def author_profile_edit_page(request, author_id):
     return render(
         request,
         "profile_edit.html",
+        {
+            "author": author,
+            "form": form,
+        },
+    )
+
+
+@login_required
+def author_post_create_page(request, author_id):
+    author = get_object_or_404(Author, id=author_id)
+
+    if author.user_id != request.user.id:
+        return HttpResponseForbidden("You can only create posts for your own profile!")
+
+    if request.method == "POST":
+        form = EntryCreateForm(request.POST)
+        if form.is_valid():
+            entry = form.save(commit=False)
+            serial = uuid.uuid4().hex
+            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+            entry.serial = serial
+            entry.author = author
+            if base:
+                entry.fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
+            else:
+                entry.fqid = f"authors/{author.id}/posts/{serial}"
+            entry.save()
+            return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
+    else:
+        form = EntryCreateForm()
+
+    return render(
+        request,
+        "post_create.html",
         {
             "author": author,
             "form": form,
