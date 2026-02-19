@@ -1,9 +1,13 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, get_object_or_404, redirect
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponseForbidden
+from django.urls import reverse
 
 from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility
+from .forms import AuthorProfileForm
 from .serializers import (
     AuthorSerializer,
     EntrySerializer,
@@ -159,5 +163,34 @@ def author_profile_page(request, author_id):
         {
             "author": author,
             "entries": entries,
+            "is_owner": request.user.is_authenticated and author.user_id == request.user.id,
+        },
+    )
+
+
+@login_required
+def author_profile_edit_page(request, author_id):
+    '''
+    this function is for editing the profile
+    '''
+    author = get_object_or_404(Author, id=author_id)
+
+    if author.user_id != request.user.id:
+        return HttpResponseForbidden("You can only edit your own profile!")
+
+    if request.method == "POST":
+        form = AuthorProfileForm(request.POST, instance=author)
+        if form.is_valid():
+            form.save()
+            return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
+    else:
+        form = AuthorProfileForm(instance=author)
+
+    return render(
+        request,
+        "profile_edit.html",
+        {
+            "author": author,
+            "form": form,
         },
     )

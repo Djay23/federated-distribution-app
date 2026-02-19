@@ -40,6 +40,7 @@ class Author(models.Model):
 
     # Profile fields
     display_name = models.CharField(max_length=255, default="")
+    description = models.TextField(blank=True, default="")
     github = models.URLField(blank=True)
     profile_image = models.URLField(blank=True)
     web = models.URLField(max_length=512, blank=True)
