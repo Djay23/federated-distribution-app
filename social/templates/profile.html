@@ -1,0 +1,38 @@
+<h1>{{ author.display_name }}</h1>
+
+{% if is_owner %}
+<p><a href="{% url 'public-author-profile-edit-page' author.id %}">Edit Profile</a></p>
+<p><a href="{% url 'public-author-post-create-page' author.id %}">Create Post</a></p>
+{% endif %}
+
+{% if author.profile_image %}
+<img src="{{ author.profile_image }}" width="200" alt="{{ author.display_name }} profile image">
+{% endif %}
+
+{% if author.description %}
+<p>{{ author.description }}</p>
+{% endif %}
+
+{% if author.github %}
+<p>
+    GitHub:
+    <a href="{{ author.github }}">{{ author.github }}</a>
+</p>
+{% endif %}
+
+<p><small>Host: {{ author.host }}</small></p>
+
+<hr>
+
+<h2>Public Posts</h2>
+
+{% for entry in entries %}
+<div>
+    <h3>{{ entry.title }}</h3>
+    <p>{{ entry.content }}</p>
+    <small>{{ entry.published_at }}</small>
+</div>
+<hr>
+{% empty %}
+<p>No public posts yet.</p>
+{% endfor %}

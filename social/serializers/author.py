@@ -8,6 +8,7 @@ class AuthorSerializer(serializers.ModelSerializer):
     id = serializers.URLField(source="fqid", read_only=True)
     url = serializers.URLField(source="fqid", read_only=True)
     displayName = serializers.CharField(source="display_name")
+    description = serializers.CharField(required=False, allow_blank=True)
     profileImage = serializers.URLField(source="profile_image", required=False, allow_blank=True)
     page = serializers.URLField(source="web", read_only=True)
 
@@ -19,6 +20,7 @@ class AuthorSerializer(serializers.ModelSerializer):
             "url",
             "host",
             "displayName",
+            "description",
             "github",
             "profileImage",
             "page",
@@ -32,12 +34,13 @@ class AuthorSummarySerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
     id = serializers.URLField(source="fqid", read_only=True)
     displayName = serializers.CharField(source="display_name")
+    description = serializers.CharField(required=False, allow_blank=True)
     profileImage = serializers.URLField(source="profile_image", required=False, allow_blank=True)
     page = serializers.URLField(source="web", read_only=True)
 
     class Meta:
         model = Author
-        fields = ["type", "id", "host", "displayName", "profileImage", "page"]
+        fields = ["type", "id", "host", "displayName", "description", "profileImage", "page"]
 
     def get_type(self, obj):
         return "author"

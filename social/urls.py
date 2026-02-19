@@ -7,6 +7,13 @@ router = DefaultRouter()
 router.register(r"authors", views.AuthorViewSet, basename="author")
 
 urlpatterns = [
+    #this is html page
+    path(
+        "authors/<uuid:author_id>/",
+        views.author_profile_page,
+        name="author-profile-page"
+    ),
+
     path("", include(router.urls)),
     
     # Entry endpoints (nested under authors)
