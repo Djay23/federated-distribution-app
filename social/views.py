@@ -511,13 +511,17 @@ def author_profile_page(request, author_id):
     profile page 
     '''
     author = get_object_or_404(Author, id=author_id)
+    is_owner = request.user.is_authenticated and author.user_id == request.user.id
 
-    #only show public entries on public profile
-    entries = (
-        author.entries
-        .filter(visibility=EntryVisibility.PUBLIC)
-        .order_by("-published_at")
-    )
+    if is_owner:
+        entries = (
+            author.entries
+            .exclude(visibility=EntryVisibility.DELETED)
+            .order_by("-published_at")
+        )
+    else:
+        #only show public entries on public profile
+        entries = (author.entries.filter(visibility=EntryVisibility.PUBLIC).order_by("-published_at"))
 
     return render(
         request,
@@ -525,7 +529,7 @@ def author_profile_page(request, author_id):
         {
             "author": author,
             "entries": entries,
-            "is_owner": request.user.is_authenticated and author.user_id == request.user.id,
+            "is_owner": is_owner,
         },
     )
 
@@ -592,6 +596,37 @@ def author_post_create_page(request, author_id):
         "post_create.html",
         {
             "author": author,
+            "form": form,
+        },
+    )
+
+
+@login_required
+def author_post_edit_page(request, author_id, serial):
+    '''
+    the post edit page
+    '''
+    author = get_object_or_404(Author, id=author_id)
+
+    if author.user_id != request.user.id:
+        return HttpResponseForbidden("You can only edit posts for your own profile!")
+
+    entry = get_object_or_404(Entry, author=author, serial=serial)
+
+    if request.method == "POST":
+        form = EntryCreateForm(request.POST, instance=entry)
+        if form.is_valid():
+            form.save()
+            return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
+    else:
+        form = EntryCreateForm(instance=entry)
+
+    return render(
+        request,
+        "post_edit.html",
+        {
+            "author": author,
+            "entry": entry,
             "form": form,
         },
     )

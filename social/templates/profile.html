@@ -31,6 +31,9 @@
     <h3>{{ entry.title }}</h3>
     <p>{{ entry.content }}</p>
     <small>{{ entry.published_at }}</small>
+    {% if is_owner %}
+    <p><a href="{% url 'public-author-post-edit-page' author.id entry.serial %}">Edit Post</a></p>
+    {% endif %}
 </div>
 <hr>
 {% empty %}
