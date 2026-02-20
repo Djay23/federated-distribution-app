@@ -1,17 +1,21 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseForbidden
 from django.urls import reverse
 from django.conf import settings
+from django.db.models import Q
+from urllib.parse import unquote
 import uuid
 
 from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility
 from .forms import AuthorProfileForm, EntryCreateForm
 from .serializers import (
     AuthorSerializer,
+    AuthorSummarySerializer,
     EntrySerializer,
     EntryCreateSerializer,
     EntryLikeSerializer,
@@ -21,65 +25,68 @@ from .serializers import (
 )
 
 
+class StandardPagination(PageNumberPagination):
+    page_size = 10
+    page_size_query_param = 'size'
+    max_page_size = 100
+    page_query_param = 'page'
+
+
 class AuthorViewSet(viewsets.ModelViewSet):
     queryset = Author.objects.filter(is_local=True)
     serializer_class = AuthorSerializer
     lookup_field = "id"
+    pagination_class = StandardPagination
 
     def list(self, request):
-        """
-        GET /api/authors/
+        authors = Author.objects.filter(is_local=True).order_by('created_at')
         
-        parameters:
-            page (int): Page number (default: 1)
-            size (int): Page size
-        
-        returns:
-            {
+        page = self.paginate_queryset(authors)
+        if page is not None:
+            serializer = AuthorSerializer(page, many=True)
+            return Response({
                 "type": "authors",
-                "authors": [AuthorObject, ...]
-            }
-        """
-        pass
+                "authors": serializer.data
+            })
+        
+        serializer = AuthorSerializer(authors, many=True)
+        return Response({
+            "type": "authors",
+            "authors": serializer.data
+        })
 
     def retrieve(self, request, id=None):
-        """
-        GET /api/authors/{serial}/
-
-        parameters:
-            id (str): Author serial ID
-        
-        returns:
-            Author object
-        
-        """
-        #TODO: get author by id
-        #TODO: return full author object
-        pass
+        author = get_object_or_404(Author, id=id)
+        serializer = AuthorSerializer(author)
+        return Response(serializer.data)
 
     def update(self, request, id=None):
-        """
-        PUT /api/authors/{id}/
+        author = get_object_or_404(Author, id=id)
         
-        parameters:
-            id (str): Author serial ID
-            request body:
-                {
-                    "displayName": "New Name",
-                    "github": "http://github.com/username",
-                    "profileImage": "http://example.com/image.jpg"
-                }
+        if not request.user.is_authenticated or author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only update your own profile."},
+                status=status.HTTP_403_FORBIDDEN
+            )
         
-        returns:
-            Updated Author object
-        """
-        #TODO: Verify user is authenticated as this author
-        #TODO: Update fields (displayName, github, profileImage)
-        #TODO: Save changes
-        pass
+        serializer = AuthorSerializer(author, data=request.data, partial=False)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
     def partial_update(self, request, id=None):
-        pass
+        author = get_object_or_404(Author, id=id)
+        
+        if not request.user.is_authenticated or author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only update your own profile."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        serializer = AuthorSerializer(author, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
 
 class EntryViewSet(viewsets.ModelViewSet):
@@ -126,118 +133,158 @@ class EntryViewSet(viewsets.ModelViewSet):
         return Response(EntrySerializer(entry).data, status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, author_id=None, serial=None):
-        """
-        GET /api/authors/{author_id}/posts/{serial}/
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=serial)
         
-        parameters:
-            author_id (str): Author serial id
-            serial (str): Entry serial id
+        if entry.visibility == EntryVisibility.DELETED:
+            return Response({"detail": "Entry not found."}, status=status.HTTP_404_NOT_FOUND)
         
-        returns:
-            Entry object
-        """
-        #TODO: Get author and entry
-        #TODO: Check visibility permissions
-        pass
+        is_owner = request.user.is_authenticated and author.user_id == request.user.id
+        is_friend = self._is_friend(request.user, author) if request.user.is_authenticated else False
+        
+        if entry.visibility == EntryVisibility.FRIENDS_ONLY:
+            if not is_owner and not is_friend:
+                return Response({"detail": "Entry not found."}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = EntrySerializer(entry)
+        return Response(serializer.data)
+
+    def _is_friend(self, user, author):
+        if not hasattr(user, 'author_profile'):
+            return False
+        current_author = user.author_profile
+        follows_them = FollowRequest.objects.filter(
+            actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
+        ).exists()
+        they_follow_us = FollowRequest.objects.filter(
+            actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
+        ).exists()
+        return follows_them and they_follow_us
 
     def update(self, request, author_id=None, serial=None):
-        """
-        PUT /api/authors/{author_id}/posts/{serial}/
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=serial)
         
-        parameters:
-            author_id (str): Author serial id
-            serial (str): Entry serial id
-            request body: Updated entry fields
+        if not request.user.is_authenticated or author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only update your own entries."},
+                status=status.HTTP_403_FORBIDDEN
+            )
         
-        returns:
-            Updated Entry object
-        """
-        #TODO: Get author and entry
-        #TODO: Verify user is authenticated as the author
-        #TODO: Update post fields
-        pass
+        if entry.visibility == EntryVisibility.DELETED:
+            return Response({"detail": "Cannot update deleted entry."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        serializer = EntryCreateSerializer(entry, data=request.data, partial=False)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(EntrySerializer(entry).data)
 
     def partial_update(self, request, author_id=None, serial=None):
-        pass
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=serial)
+        
+        if not request.user.is_authenticated or author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only update your own entries."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        if entry.visibility == EntryVisibility.DELETED:
+            return Response({"detail": "Cannot update deleted entry."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        serializer = EntryCreateSerializer(entry, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(EntrySerializer(entry).data)
 
     def destroy(self, request, author_id=None, serial=None):
-        """
-        DELETE /api/authors/{author_id}/posts/{serial}/
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=serial)
         
-        parameters:
-            author_id (str): Author serial id
-            serial (str): Entry serial id
+        if not request.user.is_authenticated or author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only delete your own entries."},
+                status=status.HTTP_403_FORBIDDEN
+            )
         
-        returns:
-            204 
-        """
-        #TODO: get author and entry
-        #TODO: verify user is authenticated as the author
-        #TODO: delete entry
-        pass
+        entry.soft_delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class EntryLikeViewSet(viewsets.ModelViewSet):
     queryset = EntryLike.objects.all()
     serializer_class = EntryLikeSerializer
+    pagination_class = StandardPagination
 
     def list(self, request, author_id=None, entry_serial=None):
-        """
-        GET /api/authors/{author_id}/posts/{entry_serial}/likes/
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=entry_serial)
         
-        parameters:
-            author_id (str): Author serial id
-            entry_serial (str): Entry serial id
-            page (int): Page number 
-            size (int): Page size 
+        likes = entry.likes.order_by('-created_at')
         
-        returns:
-            {
-                "type": "likes",
-                "page_number": 1,
-                "size": 50,
-                "count": 100,
-                "src": [LikeObject, ...]
-            }
-        """
-        #TODO: return paginated likes for entry
-        pass
+        page = request.query_params.get('page', 1)
+        size = request.query_params.get('size', 50)
+        
+        paginator = StandardPagination()
+        paginator.page_size = int(size)
+        page_data = paginator.paginate_queryset(likes, request)
+        
+        serializer = EntryLikeSerializer(page_data, many=True)
+        return Response({
+            "type": "likes",
+            "page_number": int(page),
+            "size": int(size),
+            "count": likes.count(),
+            "src": serializer.data
+        })
 
     def create(self, request, author_id=None, entry_serial=None):
-        """
-        POST /api/authors/{author_id}/posts/{entry_serial}/likes/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id
-            entry_serial (str): Entry serial id
+        if not hasattr(request.user, 'author_profile'):
+            return Response({"detail": "No author profile found."}, status=status.HTTP_400_BAD_REQUEST)
         
-        returns:
-            Created Like object
-        """
-        #TODO: Get current user's author
-        #TODO: Create like
-        pass
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+        current_author = request.user.author_profile
+        
+        if EntryLike.objects.filter(entry=entry, author=current_author).exists():
+            return Response({"detail": "Already liked."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+        like_id = uuid.uuid4().hex
+        fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+        
+        like = EntryLike.objects.create(
+            fqid=fqid,
+            entry=entry,
+            author=current_author
+        )
+        serializer = EntryLikeSerializer(like)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     def destroy(self, request, author_id=None, entry_serial=None, pk=None):
-        """
-        DELETE /api/authors/{author_id}/posts/{entry_serial}/likes/{pk}/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id
-            entry_serial (str): Entry serial id
-            pk (int): Like primary key
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=entry_serial)
         
-        returns:
-            204 
-        """
-        #TODO: verify user is the liker
-        #TODO: delete like
-        pass
+        if not hasattr(request.user, 'author_profile'):
+            return Response({"detail": "No author profile found."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        current_author = request.user.author_profile
+        like = get_object_or_404(EntryLike, entry=entry, author=current_author)
+        
+        like.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class CommentViewSet(viewsets.ModelViewSet):
     queryset = Comment.objects.filter(is_deleted=False)
     serializer_class = CommentSerializer
+    pagination_class = StandardPagination
 
     def get_serializer_class(self):
         if self.action in ["create", "update", "partial_update"]:
@@ -245,95 +292,96 @@ class CommentViewSet(viewsets.ModelViewSet):
         return CommentSerializer
 
     def list(self, request, author_id=None, entry_serial=None):
-        """
-        GET /api/authors/{author_id}/posts/{entry_serial}/comments/
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=entry_serial)
         
-        parameters:
-            author_id (str): Author serial id
-            entry_serial (str): Entry serial id
-            page (int): Page number 
-            size (int): Page size 
+        comments = entry.comments.filter(is_deleted=False).order_by('-created_at')
         
-        returns:
-            {
-                "type": "comments",
-                "page_number": 1,
-                "size": 5,
-                "count": 100,
-                "src": [CommentObject, ...]
-            }
-
-        """
-        #TODO: Return paginated comments for entry
-        pass
+        page = request.query_params.get('page', 1)
+        size = request.query_params.get('size', 5)
+        
+        paginator = StandardPagination()
+        paginator.page_size = int(size)
+        page_data = paginator.paginate_queryset(comments, request)
+        
+        serializer = CommentSerializer(page_data, many=True)
+        return Response({
+            "type": "comments",
+            "page_number": int(page),
+            "size": int(size),
+            "count": comments.count(),
+            "src": serializer.data
+        })
 
     def create(self, request, author_id=None, entry_serial=None):
-        """
-        POST /api/authors/{author_id}/posts/{entry_serial}/comments/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id
-            entry_serial (str): Entry serial id
-            request body:
-                {
-                    "comment": "Comment text",
-                    "contentType": "text/markdown"
-                }
+        if not hasattr(request.user, 'author_profile'):
+            return Response({"detail": "No author profile found."}, status=status.HTTP_400_BAD_REQUEST)
         
-        returns:
-            Created Comment object
-        """
-        #TODO: Get current user's author
-        #TODO: Create comment
-        pass
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+        current_author = request.user.author_profile
+        
+        serializer = CommentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+        comment_id = uuid.uuid4().hex
+        fqid = f"{base}/api/authors/{current_author.id}/commented/{comment_id}" if base else f"authors/{current_author.id}/commented/{comment_id}"
+        
+        comment = Comment.objects.create(
+            fqid=fqid,
+            author=current_author,
+            entry=entry,
+            **serializer.validated_data
+        )
+        return Response(CommentSerializer(comment).data, status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, author_id=None, entry_serial=None, pk=None):
-        """
-        GET /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+        comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
-        parameters:
-            author_id (str): Author serial id
-            entry_serial (str): Entry serial id
-            pk (int): Comment primary key
-        
-        returns:
-            Comment object
-        """
-        #TODO: Get comment by pk
-        pass
+        serializer = CommentSerializer(comment)
+        return Response(serializer.data)
 
     def update(self, request, author_id=None, entry_serial=None, pk=None):
-        """
-        PUT /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id
-            entry_serial (str): Entry serial id
-            pk (int): Comment primary key
-            request body: Updated comment fields
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+        comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
-        returns:
-            Updated Comment object
-        """
-        #TODO: Verify user is the comment author
-        #TODO: Update comment
-        pass
+        if not hasattr(request.user, 'author_profile') or comment.author_id != request.user.author_profile.id:
+            return Response(
+                {"detail": "You can only update your own comments."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        serializer = CommentCreateSerializer(comment, data=request.data, partial=False)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(CommentSerializer(comment).data)
 
     def destroy(self, request, author_id=None, entry_serial=None, pk=None):
-        """
-        DELETE /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id
-            entry_serial (str): Entry serial id
-            pk (int): Comment primary key
+        author = get_object_or_404(Author, id=author_id)
+        entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+        comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
-        returns:
-            204
-        """
-        #TODO: Verify user is the comment author
-        #TODO: delete comment
-        pass
+        if not hasattr(request.user, 'author_profile') or comment.author_id != request.user.author_profile.id:
+            return Response(
+                {"detail": "You can only delete your own comments."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        comment.soft_delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class FollowRequestViewSet(viewsets.ModelViewSet):
@@ -342,168 +390,399 @@ class FollowRequestViewSet(viewsets.ModelViewSet):
     lookup_field = "id"
 
     def list(self, request, author_id=None):
-        """
-        GET /api/authors/{author_id}/follow_requests/
+        author = get_object_or_404(Author, id=author_id)
         
-        parameters:
-            author_id (str): Author serial id
+        if not request.user.is_authenticated or author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only view your own follow requests."},
+                status=status.HTTP_403_FORBIDDEN
+            )
         
-        returns:
-            [FollowRequestObject, ...]
+        follow_requests = FollowRequest.objects.filter(
+            object=author,
+            status=FollowRequest.Status.PENDING
+        ).order_by('-created_at')
         
-        """
-        #TODO: verify user is authenticated as this author
-        #TODO: return pending follow requests
-        pass
+        serializer = FollowRequestSerializer(follow_requests, many=True)
+        return Response(serializer.data)
 
     def create(self, request, author_id=None):
-        """
-        POST /api/authors/{author_id}/follow_requests/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id - target to follow
+        if not hasattr(request.user, 'author_profile'):
+            return Response({"detail": "No author profile found."}, status=status.HTTP_400_BAD_REQUEST)
         
-        returns:
-            Created FollowRequest object
-        """
-        #TODO: Get target author
-        #TODO: Get current user's author
-        #TODO: Create follow request
-        pass
+        target_author = get_object_or_404(Author, id=author_id)
+        current_author = request.user.author_profile
+        
+        if current_author.id == target_author.id:
+            return Response({"detail": "Cannot follow yourself."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        existing = FollowRequest.objects.filter(actor=current_author, object=target_author).first()
+        if existing:
+            if existing.status == FollowRequest.Status.ACCEPTED:
+                return Response({"detail": "Already following."}, status=status.HTTP_400_BAD_REQUEST)
+            elif existing.status == FollowRequest.Status.PENDING:
+                return Response({"detail": "Follow request already pending."}, status=status.HTTP_400_BAD_REQUEST)
+            elif existing.status == FollowRequest.Status.REJECTED:
+                existing.status = FollowRequest.Status.PENDING
+                existing.save()
+                serializer = FollowRequestSerializer(existing)
+                return Response(serializer.data, status=status.HTTP_201_CREATED)
+        
+        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+        fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}" if base else f"authors/{target_author.id}/followers/{current_author.id}"
+        
+        follow_request = FollowRequest.objects.create(
+            fqid=fqid,
+            actor=current_author,
+            object=target_author,
+            msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}",
+            status=FollowRequest.Status.PENDING
+        )
+        serializer = FollowRequestSerializer(follow_request)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     def retrieve(self, request, author_id=None, id=None):
-        """
-        GET /api/authors/{author_id}/follow_requests/{id}/
+        author = get_object_or_404(Author, id=author_id)
+        follow_request = get_object_or_404(FollowRequest, id=id, object=author)
         
-        parameters:
-            author_id (str): Author serial id
-            id (str): Follow request id
-        
-        returns:
-            FollowRequest object
-        """
-        #TODO: Get follow request by id
-        pass
+        serializer = FollowRequestSerializer(follow_request)
+        return Response(serializer.data)
 
     @action(detail=True, methods=["post"])
     def accept(self, request, author_id=None, id=None):
-        """
-        POST /api/authors/{author_id}/follow_requests/{id}/accept/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id
-            id (str): Follow request id
+        author = get_object_or_404(Author, id=author_id)
         
-        returns:
-            Success message
-        """
-        #TODO: Verify user is target author
-        #TODO: Accept follow request
-        pass
+        if author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only accept follow requests sent to you."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        follow_request = get_object_or_404(FollowRequest, id=id, object=author)
+        
+        if follow_request.status != FollowRequest.Status.PENDING:
+            return Response({"detail": "Follow request is not pending."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        follow_request.status = FollowRequest.Status.ACCEPTED
+        follow_request.save()
+        
+        return Response({"detail": "Follow request accepted."})
 
     @action(detail=True, methods=["post"])
     def reject(self, request, author_id=None, id=None):
-        """
-        POST /api/authors/{author_id}/follow_requests/{id}/reject/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id
-            id (str): Follow request id
+        author = get_object_or_404(Author, id=author_id)
         
-        returns:
-            Success message
-        """
-        #TODO: Verify user is target author
-        #TODO: Reject follow request
-        pass
+        if author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only reject follow requests sent to you."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        follow_request = get_object_or_404(FollowRequest, id=id, object=author)
+        
+        if follow_request.status != FollowRequest.Status.PENDING:
+            return Response({"detail": "Follow request is not pending."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        follow_request.status = FollowRequest.Status.REJECTED
+        follow_request.save()
+        
+        return Response({"detail": "Follow request rejected."})
 
     def destroy(self, request, author_id=None, id=None):
-        """
-        DELETE /api/authors/{author_id}/follow_requests/{id}/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        parameters:
-            author_id (str): Author serial id
-            id (str): Follow request id
+        author = get_object_or_404(Author, id=author_id)
+        follow_request = get_object_or_404(FollowRequest, id=id)
         
-        returns:
-            204
-        """
-        #TODO: Verify user is authorized
-        #TODO: Delete follow request
-        pass
+        is_actor = hasattr(request.user, 'author_profile') and follow_request.actor_id == request.user.author_profile.id
+        is_object = author.user_id == request.user.id and follow_request.object_id == author.id
+        
+        if not is_actor and not is_object:
+            return Response(
+                {"detail": "Not authorized to delete this follow request."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        follow_request.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class FollowersViewSet(viewsets.ViewSet):
     def list(self, request, author_id=None):
-        """
-        GET /api/authors/{author_id}/followers/
+        author = get_object_or_404(Author, id=author_id)
         
-        parameters:
-            author_id (str): Author serial id
-            page (int): Page number 
-            size (int): Page size 
+        accepted_follows = FollowRequest.objects.filter(
+            object=author,
+            status=FollowRequest.Status.ACCEPTED
+        ).select_related('actor')
         
-        Returns:
-            {
-                "type": "followers",
-                "followers": [AuthorObject, ...]
-            }
-        """
-        #TODO: Return list of followers
-        pass
+        followers = [fr.actor for fr in accepted_follows]
+        serializer = AuthorSummarySerializer(followers, many=True)
+        
+        return Response({
+            "type": "followers",
+            "followers": serializer.data
+        })
 
     def retrieve(self, request, author_id=None, follower_id=None):
-        """
-        GET /api/authors/{author_id}/followers/{follower_id}/
+        author = get_object_or_404(Author, id=author_id)
         
-        parameters:
-            author_id (str): Author serial id
-            follower_id (str): Follower author id
+        if follower_id:
+            decoded_id = unquote(str(follower_id))
+            if decoded_id.startswith('http'):
+                follower = get_object_or_404(Author, fqid=decoded_id)
+            else:
+                follower = get_object_or_404(Author, id=follower_id)
+        else:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         
-        returns:
-            Author object if follower, 404 if not
-        """
-        #TODO: Check if follower relationship exists
-        pass
+        is_follower = FollowRequest.objects.filter(
+            actor=follower,
+            object=author,
+            status=FollowRequest.Status.ACCEPTED
+        ).exists()
+        
+        if not is_follower:
+            return Response({"detail": "Not a follower."}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = AuthorSerializer(follower)
+        return Response(serializer.data)
+
+    def update(self, request, author_id=None, follower_id=None):
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        author = get_object_or_404(Author, id=author_id)
+        
+        if author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only accept followers for your own profile."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        if follower_id:
+            decoded_id = unquote(str(follower_id))
+            if decoded_id.startswith('http'):
+                follower = get_object_or_404(Author, fqid=decoded_id)
+            else:
+                follower = get_object_or_404(Author, id=follower_id)
+        else:
+            return Response({"detail": "Follower ID required."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        follow_request = FollowRequest.objects.filter(
+            actor=follower,
+            object=author,
+            status=FollowRequest.Status.PENDING
+        ).first()
+        
+        if not follow_request:
+            return Response({"detail": "No pending follow request found."}, status=status.HTTP_404_NOT_FOUND)
+        
+        follow_request.status = FollowRequest.Status.ACCEPTED
+        follow_request.save()
+        
+        serializer = AuthorSerializer(follower)
+        return Response(serializer.data)
 
     def destroy(self, request, author_id=None, follower_id=None):
-        """
-        DELETE /api/authors/{author_id}/followers/{follower_id}/
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
         
-        Parameters:
-            author_id (str): Author serial id
-            follower_id (str): Follower author id
+        author = get_object_or_404(Author, id=author_id)
         
-        Returns:
-            204
-        """
-        #TODO: Verify user is authenticated as this author
-        #TODO: Remove follower
-        pass
+        if author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only manage followers for your own profile."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        if follower_id:
+            decoded_id = unquote(str(follower_id))
+            if decoded_id.startswith('http'):
+                follower = get_object_or_404(Author, fqid=decoded_id)
+            else:
+                follower = get_object_or_404(Author, id=follower_id)
+        else:
+            return Response({"detail": "Follower ID required."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        follow_request = FollowRequest.objects.filter(
+            actor=follower,
+            object=author
+        ).first()
+        
+        if not follow_request:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        
+        follow_request.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FollowingViewSet(viewsets.ViewSet):
+    def list(self, request, author_id=None):
+        author = get_object_or_404(Author, id=author_id)
+        
+        accepted_follows = FollowRequest.objects.filter(
+            actor=author,
+            status=FollowRequest.Status.ACCEPTED
+        ).select_related('object')
+        
+        following = [fr.object for fr in accepted_follows]
+        serializer = AuthorSummarySerializer(following, many=True)
+        
+        return Response({
+            "type": "following",
+            "following": serializer.data
+        })
+
+    def retrieve(self, request, author_id=None, following_fqid=None):
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        author = get_object_or_404(Author, id=author_id)
+        
+        if author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only check your own following."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        if following_fqid:
+            decoded_id = unquote(str(following_fqid))
+            if decoded_id.startswith('http'):
+                target = get_object_or_404(Author, fqid=decoded_id)
+            else:
+                target = get_object_or_404(Author, id=following_fqid)
+        else:
+            return Response({"detail": "Target ID required."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        is_following = FollowRequest.objects.filter(
+            actor=author,
+            object=target,
+            status=FollowRequest.Status.ACCEPTED
+        ).exists()
+        
+        if not is_following:
+            return Response({"detail": "Not following."}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = AuthorSerializer(target)
+        return Response(serializer.data)
+
+    def update(self, request, author_id=None, following_fqid=None):
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        if not hasattr(request.user, 'author_profile'):
+            return Response({"detail": "No author profile found."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        author = get_object_or_404(Author, id=author_id)
+        
+        if author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only follow from your own profile."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        if following_fqid:
+            decoded_id = unquote(str(following_fqid))
+            if decoded_id.startswith('http'):
+                target = get_object_or_404(Author, fqid=decoded_id)
+            else:
+                target = get_object_or_404(Author, id=following_fqid)
+        else:
+            return Response({"detail": "Target ID required."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if author.id == target.id:
+            return Response({"detail": "Cannot follow yourself."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        existing = FollowRequest.objects.filter(actor=author, object=target).first()
+        if existing:
+            if existing.status == FollowRequest.Status.ACCEPTED:
+                return Response({"detail": "Already following."}, status=status.HTTP_400_BAD_REQUEST)
+            elif existing.status == FollowRequest.Status.PENDING:
+                return Response({"detail": "Follow request already pending."}, status=status.HTTP_400_BAD_REQUEST)
+            elif existing.status == FollowRequest.Status.REJECTED:
+                existing.status = FollowRequest.Status.PENDING
+                existing.save()
+                serializer = FollowRequestSerializer(existing)
+                return Response(serializer.data, status=status.HTTP_201_CREATED)
+        
+        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+        fqid = f"{base}/api/authors/{target.id}/followers/{author.id}" if base else f"authors/{target.id}/followers/{author.id}"
+        
+        follow_request = FollowRequest.objects.create(
+            fqid=fqid,
+            actor=author,
+            object=target,
+            msg_summary=f"{author.display_name} wants to follow {target.display_name}",
+            status=FollowRequest.Status.PENDING
+        )
+        serializer = FollowRequestSerializer(follow_request)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    def destroy(self, request, author_id=None, following_fqid=None):
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        author = get_object_or_404(Author, id=author_id)
+        
+        if author.user_id != request.user.id:
+            return Response(
+                {"detail": "You can only unfollow from your own profile."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        if following_fqid:
+            decoded_id = unquote(str(following_fqid))
+            if decoded_id.startswith('http'):
+                target = get_object_or_404(Author, fqid=decoded_id)
+            else:
+                target = get_object_or_404(Author, id=following_fqid)
+        else:
+            return Response({"detail": "Target ID required."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        follow_request = FollowRequest.objects.filter(
+            actor=author,
+            object=target
+        ).first()
+        
+        if not follow_request:
+            return Response({"detail": "Not following."}, status=status.HTTP_404_NOT_FOUND)
+        
+        follow_request.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class LikedViewSet(viewsets.ViewSet):
     def list(self, request, author_id=None):
-        """
-        GET /api/authors/{author_id}/liked/
+        author = get_object_or_404(Author, id=author_id)
         
-        parameters:
-            author_id (str): Author serial id
-            page (int): Page number 
-            size (int): Page size 
+        likes = EntryLike.objects.filter(author=author).order_by('-created_at')
         
-        returns:
-            {
-                "type": "likes",
-                "page_number": 1,
-                "size": 50,
-                "count": 100,
-                "src": [LikeObject, ...]
-            }
-        """
-        #TODO: Get all likes by this author
-        #TODO: Apply pagination
-        pass
+        page = request.query_params.get('page', 1)
+        size = request.query_params.get('size', 50)
+        
+        paginator = StandardPagination()
+        paginator.page_size = int(size)
+        page_data = paginator.paginate_queryset(likes, request)
+        
+        serializer = EntryLikeSerializer(page_data, many=True)
+        return Response({
+            "type": "likes",
+            "page_number": int(page),
+            "size": int(size),
+            "count": likes.count(),
+            "src": serializer.data
+        })
 
 
 def author_profile_page(request, author_id):
