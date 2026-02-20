@@ -630,3 +630,28 @@ def author_post_edit_page(request, author_id, serial):
             "form": form,
         },
     )
+
+
+@login_required
+def author_delete_page(request, author_id, serial):
+    '''
+    delete entries
+    '''
+    author = get_object_or_404(Author, id=author_id)
+
+    if author.user_id != request.user.id:
+        return HttpResponseForbidden("You can only delete posts for your own profile!")
+
+    entry = get_object_or_404(Entry, author=author, serial=serial)
+
+    if request.method == "POST":
+        entry.soft_delete() #in node management deleted entries are local and are preserved in db
+        return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
+
+    return render(
+        request,
+        "post_delete.html",
+        {
+            "entry": entry,
+        },
+    )

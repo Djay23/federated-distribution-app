@@ -1,0 +1,12 @@
+<h1>Delete Post</h1>
+
+<p>Are you sure you want to delete "{{ entry.title }}"?</p>
+
+<form method="post">
+    {% csrf_token %}
+    <button type="submit">Yes, delete</button>
+</form>
+
+<a href="{% url 'public-author-profile-page' entry.author.id %}">
+    Cancel
+</a>

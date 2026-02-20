@@ -14,6 +14,12 @@ urlpatterns = [
         name="author-profile-page"
     ),
 
+    path(
+        "authors/<uuid:author_id>/",
+        views.author_delete_page,
+        name="author-delete-page"
+    ),
+
     path("", include(router.urls)),
     
     # Entry endpoints (nested under authors)
