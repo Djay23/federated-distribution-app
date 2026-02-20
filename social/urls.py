@@ -7,19 +7,6 @@ router = DefaultRouter()
 router.register(r"authors", views.AuthorViewSet, basename="author")
 
 urlpatterns = [
-    #this is html page
-    path(
-        "authors/<uuid:author_id>/",
-        views.author_profile_page,
-        name="author-profile-page"
-    ),
-
-    path(
-        "authors/<uuid:author_id>/",
-        views.author_delete_page,
-        name="author-delete-page"
-    ),
-
     path("", include(router.urls)),
     
     # Entry endpoints (nested under authors)
@@ -42,7 +29,7 @@ urlpatterns = [
     # Entry likes
     path(
         "authors/<uuid:author_id>/posts/<str:entry_serial>/likes/",
-        views.EntryLikeViewSet.as_view({"get": "list", "post": "create"}),
+        views.EntryLikeViewSet.as_view({"get": "list", "post": "create", "delete": "destroy"}),
         name="entry-like-list",
     ),
     
@@ -70,29 +57,41 @@ urlpatterns = [
         name="followers-list",
     ),
     path(
-        "authors/<uuid:author_id>/followers/<uuid:follower_id>/",
-        views.FollowersViewSet.as_view({"get": "retrieve", "delete": "destroy"}),
+        "authors/<uuid:author_id>/followers/<path:follower_id>/",
+        views.FollowersViewSet.as_view({"get": "retrieve", "put": "update", "delete": "destroy"}),
         name="follower-detail",
     ),
     
-    # Follow requests (inbox style)
+    # Following
     path(
-        "authors/<uuid:author_id>/inbox/follow-requests/",
+        "authors/<uuid:author_id>/following/",
+        views.FollowingViewSet.as_view({"get": "list"}),
+        name="following-list",
+    ),
+    path(
+        "authors/<uuid:author_id>/following/<path:following_fqid>/",
+        views.FollowingViewSet.as_view({"get": "retrieve", "put": "update", "delete": "destroy"}),
+        name="following-detail",
+    ),
+    
+    # Follow requests
+    path(
+        "authors/<uuid:author_id>/follow_requests/",
         views.FollowRequestViewSet.as_view({"get": "list", "post": "create"}),
         name="follow-request-list",
     ),
     path(
-        "authors/<uuid:author_id>/inbox/follow-requests/<uuid:id>/",
+        "authors/<uuid:author_id>/follow_requests/<uuid:id>/",
         views.FollowRequestViewSet.as_view({"get": "retrieve", "delete": "destroy"}),
         name="follow-request-detail",
     ),
     path(
-        "authors/<uuid:author_id>/inbox/follow-requests/<uuid:id>/accept/",
+        "authors/<uuid:author_id>/follow_requests/<uuid:id>/accept/",
         views.FollowRequestViewSet.as_view({"post": "accept"}),
         name="follow-request-accept",
     ),
     path(
-        "authors/<uuid:author_id>/inbox/follow-requests/<uuid:id>/reject/",
+        "authors/<uuid:author_id>/follow_requests/<uuid:id>/reject/",
         views.FollowRequestViewSet.as_view({"post": "reject"}),
         name="follow-request-reject",
     ),
