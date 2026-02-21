@@ -5,6 +5,19 @@
 <p><a href="{% url 'public-author-post-create-page' author.id %}">Create Post</a></p>
 {% endif %}
 
+{% if not is_owner and request.user.is_authenticated %}
+<form method="post">
+    {% csrf_token %}
+    {% if follow_request == "ACCEPTED" %}
+        <button type="submit" formaction="{% url 'following-detail' request.user.author_profile.id author.fqid %}">Unfollow</button>
+    {% elif follow_request == "PENDING" %}
+        <button disabled>Pending</button>
+    {% else %}
+        <button type="submit" formaction="{% url 'follow-request-list' author.id %}">Follow</button>
+    {% endif %}
+</form>
+{% endif %}
+
 {% if author.profile_image %}
 <img src="{{ author.profile_image }}" width="200" alt="{{ author.display_name }} profile image">
 {% endif %}
