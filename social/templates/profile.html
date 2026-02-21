@@ -6,7 +6,7 @@
 {% endif %}
 
 {% if not is_owner and request.user.is_authenticated %}
-<form method="post">
+<form method="post" action="{% url 'follow-author' author.id %}">
     {% csrf_token %}
     {% if follow_request == "ACCEPTED" %}
         <button type="submit" formaction="{% url 'following-detail' request.user.author_profile.id author.fqid %}">Unfollow</button>
