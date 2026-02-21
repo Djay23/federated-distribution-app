@@ -95,6 +95,9 @@ urlpatterns = [
         views.FollowRequestViewSet.as_view({"post": "reject"}),
         name="follow-request-reject",
     ),
+    path(
+        "authors/<uuid:author_id>/follow/", views.follow_author, name="follow-author"
+    ),
     
     # Liked (posts the author has liked)
     path(

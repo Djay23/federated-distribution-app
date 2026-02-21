@@ -802,6 +802,16 @@ def author_profile_page(request, author_id):
         #only show public entries on public profile
         entries = (author.entries.filter(visibility=EntryVisibility.PUBLIC).order_by("-published_at"))
 
+    follow_status = None
+    if request.user.is_authenticated and not is_owner:
+        #Safety check for if user's profile actually exists
+        if hasattr(request.user, 'author_profile'):
+            current_author = request.user.author_profile
+            follow_req = FollowRequest.objects.filter(actor=current_author, object=author).first()
+
+            if follow_req:
+                follow_status = follow_req.status
+
     return render(
         request,
         "profile.html",
@@ -809,6 +819,7 @@ def author_profile_page(request, author_id):
             "author": author,
             "entries": entries,
             "is_owner": is_owner,
+            "follow_request": follow_status
         },
     )
 
@@ -934,3 +945,23 @@ def author_delete_page(request, author_id, serial):
             "entry": entry,
         },
     )
+
+@login_required
+def follow_author(request, author_id):
+    if request.method == "POST":
+        target_author = get_object_or_404(Author, id=author_id)
+        current_author = request.user.author_profile
+
+        if current_author.id != target_author.id:
+            exisiting = FollowRequest.objects.filter(actor=current_author, object=target_author).first()
+            if not exisiting:
+                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+                fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
+                FollowRequest.objects.create(
+                    fqid=fqid,
+                    actor=current_author,
+                    object=target_author,
+                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
+                    status=FollowRequest.Status.PENDING
+                )
+    return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
