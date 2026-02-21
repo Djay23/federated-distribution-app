@@ -15,7 +15,7 @@
             <div class="nav-brand">Social Distribution</div>
             <div class="nav-user">
                 {% if user.is_authenticated %}
-                <span>Hello, {{ user.first_name|default:user.username }}!</span>
+                <span>Hello, {{ user.get_full_name|default:user.username }}!</span>
                 <form method="POST" action="{% url 'logout_page' %}" style="display: inline;">
                     {% csrf_token %}
                     <button type="submit" class="logout-btn" style="cursor: pointer;">Logout</button>
