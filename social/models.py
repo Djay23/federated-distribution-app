@@ -344,6 +344,29 @@ class FollowRequest(models.Model):
         return f"FollowRequest({self.actor} sent to {self.object}, {self.status})"
 
 
+class HostedImage(models.Model):
+    """
+    Image hosted on this node, used in CommonMark entries.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    uploader = models.ForeignKey(
+        "Author",
+        on_delete=models.CASCADE,
+        related_name="hosted_images",
+    )
+    file = models.ImageField(upload_to="uploads/images/")
+    content_type = models.CharField(max_length=50, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["uploader", "-created_at"], name="idx_hostedimage_uploader_time"),
+        ]
+
+    def __str__(self) -> str:
+        return f"HostedImage({self.id}, uploader={self.uploader_id})"
+
+
 # class Node(models.Model):
 #     """
 #     Placeholder for Node model (federation, Part 3+).
