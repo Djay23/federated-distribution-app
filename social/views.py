@@ -1,6 +1,11 @@
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.permissions import IsAuthenticated
+
+from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
@@ -11,7 +16,7 @@ from django.db.models import Q
 from urllib.parse import unquote
 import uuid
 
-from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility
+from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility, HostedImage
 from .forms import AuthorProfileForm, EntryCreateForm
 from .serializers import (
     AuthorSerializer,
@@ -22,6 +27,7 @@ from .serializers import (
     CommentSerializer,
     CommentCreateSerializer,
     FollowRequestSerializer,
+    HostedImageSerializer,
 )
 
 
@@ -965,3 +971,30 @@ def follow_author(request, author_id):
                     status=FollowRequest.Status.PENDING
                 )
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
+
+class ImageUploadView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request, *args, **kwargs):
+        if "image" not in request.FILES:
+            return Response({"detail": "Missing file field 'image'."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        uploaded = request.FILES["image"]
+        if not uploaded.content_type.startswith("image/"):
+            return Response({"detail": "Invalid content type."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if uploaded.size > 5 * 1024 * 1024:
+            return Response({"detail": "File too large. Max size is 5MB."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if not hasattr(request.user, "author_profile"):
+            return Response({"detail": "No author profile found for the user."}, status=status.HTTP_400_BAD_REQUEST)
+            
+        hosted_image = HostedImage.objects.create(
+            uploader=request.user.author_profile,
+            file=uploaded,
+            content_type=uploaded.content_type
+        )
+        
+        serializer = HostedImageSerializer(hosted_image, context={"request": request})
+        return Response(serializer.data, status=status.HTTP_201_CREATED)

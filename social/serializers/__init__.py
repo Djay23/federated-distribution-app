@@ -3,6 +3,8 @@ from .entry import EntrySerializer, EntryCreateSerializer
 from .entry_like import EntryLikeSerializer
 from .comment import CommentSerializer, CommentCreateSerializer
 from .follow_request import FollowRequestSerializer
+from .hosted_image import HostedImageSerializer
+
 
 __all__ = [
     "AuthorSerializer",
@@ -13,4 +15,5 @@ __all__ = [
     "CommentSerializer",
     "CommentCreateSerializer",
     "FollowRequestSerializer",
+    "HostedImageSerializer",
 ]

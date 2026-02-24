@@ -9,6 +9,13 @@ router.register(r"authors", views.AuthorViewSet, basename="author")
 urlpatterns = [
     path("", include(router.urls)),
     
+    # Hosted Images
+    path(
+        "images/",
+        views.ImageUploadView.as_view(),
+        name="image-upload",
+    ),
+
     # Entry endpoints (nested under authors)
     path(
         "authors/<uuid:author_id>/posts/",
