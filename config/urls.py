@@ -26,6 +26,7 @@ from social.views import (
     follow_requests_page,
     handle_follow_request,
     follow_author,
+    stream_page,
 
 )
 
@@ -68,6 +69,9 @@ urlpatterns = [
     path(
         'authors/<uuid:author_id>/follow-requests/<uuid:request_id>/<str:action>/', handle_follow_request, name='handle-follow-request'
     ),
+    path(
+        'stream/', stream_page, name='stream-page'
+    )
 
 ]
 
