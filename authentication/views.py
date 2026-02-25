@@ -4,6 +4,7 @@ from social.models import Author
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
+from django.contrib import messages
 
 @login_required
 def home_page(request):
@@ -44,15 +45,14 @@ def register_page(request):
         if form.is_valid(): #validating form fields
             user = form.save(commit=False) #takes validated data in form.cleaned_data, creates a new user object, commits to db, returns that user instance (commit=false doesnt save it to db yet just puts it in memory)
             user.set_password(form.cleaned_data["password"]) #hashes password
+            user.is_active = False #user needs admin approval to activate
             user.save()
 
-            #creates author object, links to user, saves to db
-            Author.objects.create(
-                user=user, 
-                display_name=f"{user.first_name} {user.last_name}".strip() or user.username,
-                is_local=True #local author only
-            )
 
+            messages.success(
+                request,
+                "Your account has been created and is pending approval from the node admin."
+            )
             return redirect("login_page")
     else:
         form = RegisterForm()
@@ -68,6 +68,13 @@ def login_page(request):
         username = request.POST.get("username")
         password = request.POST.get("password")
 
+        #checking if the user is registered but not approved
+        existing = User.objects.filter(username=username).first()
+        if existing and not existing.is_active:
+            return render(request, "login.html", {
+                "error": "Account pending node admin approval."
+            })
+        
         user = authenticate(request, username=username, password=password)
 
         if user is not None:
