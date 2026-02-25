@@ -1,9 +1,50 @@
-<h1>Create Post</h1>
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
 
-<form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">Create</button>
-</form>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Post - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+</head>
 
-<p><a href="{% url 'public-author-profile-page' author.id %}">Back to profile</a></p>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div style="grid-column: 1;">
+                <a href="{% url 'public-author-profile-page' author.id %}" class="accent-btn nav-back-btn">&larr; Back
+                    to Profile</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+            <div class="nav-user">
+                {% if user.is_authenticated %}
+                <form method="POST" action="{% url 'logout_page' %}" class="nav-logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn">Logout</button>
+                </form>
+                {% else %}
+                <a href="{% url 'login_page' %}" class="logout-btn">Login</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="welcome-card form-card">
+            <h1 class="card-title">Create a New Post</h1>
+
+            <form method="post">
+                {% csrf_token %}
+
+                {{ form.as_p }}
+
+                <div class="form-actions">
+                    <button type="submit" class="accent-btn btn-large">Publish Post</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</body>
+
+</html>
