@@ -972,6 +972,41 @@ def follow_author(request, author_id):
                 )
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
+@login_required
+def follow_requests_page(request, author_id):
+    author = get_object_or_404(Author, id=author_id)
+    
+    if author.user_id != request.user.id:
+        return HttpResponseForbidden("You can only view your own follow requests.")
+    
+    follow_requests = FollowRequest.objects.filter(
+        object=author,
+        status=FollowRequest.Status.PENDING
+    ).order_by('-created_at')
+    
+    return render(request, "follow_requests.html", {
+        "author": author,
+        "follow_requests": follow_requests,
+    })
+
+@login_required
+def handle_follow_request(request, author_id, request_id, action):
+    author = get_object_or_404(Author, id=author_id)
+    
+    if author.user_id != request.user.id:
+        return HttpResponseForbidden("Not authorized.")
+    
+    follow_request = get_object_or_404(FollowRequest, id=request_id, object=author)
+    
+    if request.method == "POST":
+        if action == "accept":
+            follow_request.status = FollowRequest.Status.ACCEPTED
+        elif action == "reject":
+            follow_request.status = FollowRequest.Status.REJECTED
+        follow_request.save()
+    
+    return redirect(reverse("follow-requests-page", kwargs={"author_id": author_id}))
+
 class ImageUploadView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]

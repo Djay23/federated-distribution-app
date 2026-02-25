@@ -23,6 +23,10 @@ from social.views import (
     author_post_create_page,
     author_post_edit_page,
     author_delete_page,
+    follow_requests_page,
+    handle_follow_request,
+    follow_author,
+
 )
 
 urlpatterns = [
@@ -54,6 +58,15 @@ urlpatterns = [
         "reset/done/",
         auth_views.PasswordResetCompleteView.as_view(),
         name="password_reset_complete",
+    ),
+    path(
+        'authors/<uuid:author_id>/follow/', follow_author, name='follow-author'
+    ),
+    path(
+        'authors/<uuid:author_id>/follow-requests/', follow_requests_page, name='follow-requests-page'
+    ),
+    path(
+        'authors/<uuid:author_id>/follow-requests/<uuid:request_id>/<str:action>/', handle_follow_request, name='handle-follow-request'
     ),
 
 ]
