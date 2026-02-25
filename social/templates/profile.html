@@ -1,57 +1,132 @@
-<h1>{{ author.display_name }}</h1>
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
 
-{% if is_owner %}
-<p><a href="{% url 'public-author-profile-edit-page' author.id %}">Edit Profile</a></p>
-<p><a href="{% url 'public-author-post-create-page' author.id %}">Create Post</a></p>
-<p><a href="{% url 'follow-requests-page' author.id %}">Follow Requests</a></p>
-{% endif %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ author.display_name }}'s Profile</title>
+    <!-- Use the exact same layout and typography styling -->
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+</head>
 
-{% if not is_owner and request.user.is_authenticated %}
-<form method="post" action="{% url 'follow-author' author.id %}">
-    {% csrf_token %}
-    {% if follow_request == "ACCEPTED" %}
-    <button type="submit"
-        formaction="{% url 'following-detail' request.user.author_profile.id author.fqid %}">Unfollow</button>
-    {% elif follow_request == "PENDING" %}
-    <button disabled>Pending</button>
-    {% else %}
-    <button type="submit" formaction="{% url 'follow-request-list' author.id %}">Follow</button>
-    {% endif %}
-</form>
-{% endif %}
+<body>
+    <!-- Navbar from base layout or mimic home navbar -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <!-- Left spacer now has a Back button -->
+            <div style="grid-column: 1;">
+                <a href="{% url 'home' %}" class="accent-btn"
+                    style="background: rgba(255,255,255,0.2); color: white; display: inline-flex; height: 35px; align-items: center; border: 1px solid rgba(255,255,255,0.4); text-decoration: none;">&larr;
+                    Back to Home</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+            <div class="nav-user">
+                {% if user.is_authenticated %}
 
-{% if author.profile_image %}
-<img src="{{ author.profile_image }}" width="200" alt="{{ author.display_name }} profile image">
-{% endif %}
+                <form method="POST" action="{% url 'logout_page' %}" style="display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn" style="cursor: pointer;">Logout</button>
+                </form>
+                {% else %}
+                <a href="{% url 'login_page' %}" class="logout-btn">Login</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
 
-{% if author.description %}
-<p>{{ author.description }}</p>
-{% endif %}
+    <div class="container">
+        <!-- Hero Profile Card -->
+        <div class="welcome-card" style="display: flex; flex-direction: column; align-items: center; gap: 15px;">
+            {% if author.profile_image %}
+            <img src="{{ author.profile_image }}" width="120" height="120" alt="{{ author.display_name }} profile image"
+                style="border-radius: 50%; object-fit: cover; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+            {% endif %}
 
-{% if author.github %}
-<p>
-    GitHub:
-    <a href="{{ author.github }}">{{ author.github }}</a>
-</p>
-{% endif %}
+            <h1 style="margin-bottom: 5px;">{{ author.display_name }}</h1>
 
-<p><small>Host: {{ author.host }}</small></p>
+            {% if author.description %}
+            <p style="max-width: 600px; margin: 0 auto;">{{ author.description }}</p>
+            {% endif %}
 
-<hr>
+            <div style="font-size: 14px; color: #888; margin-top: 10px;">
+                {% if author.github %}
+                <span>GitHub: <a href="{{ author.github }}" style="color: #667eea; text-decoration: none;">{{
+                        author.github }}</a></span> |
+                {% endif %}
+                <span>Host: {{ author.host }}</span>
+            </div>
 
-<h2>Public Posts</h2>
+            <!-- Follow actions for non-owners -->
+            {% if not is_owner and request.user.is_authenticated %}
+            <form method="post" action="{% url 'follow-author' author.id %}" style="margin-top: 15px;">
+                {% csrf_token %}
+                {% if follow_request == "ACCEPTED" %}
+                <button type="submit" class="logout-btn"
+                    formaction="{% url 'following-detail' request.user.author_profile.id author.fqid %}">Unfollow</button>
+                {% elif follow_request == "PENDING" %}
+                <button class="logout-btn" style="background: #999; cursor: not-allowed;" disabled>Pending</button>
+                {% else %}
+                <button type="submit" class="accent-btn"
+                    formaction="{% url 'follow-request-list' author.id %}">Follow</button>
+                {% endif %}
+            </form>
+            {% endif %}
+        </div>
 
-{% for entry in entries %}
-<div>
-    <h3>{{ entry.title }}</h3>
-    <p>{{ entry.content }}</p>
-    <small>{{ entry.published_at }}</small>
-    {% if is_owner %}
-    <p><a href="{% url 'public-author-post-edit-page' author.id entry.serial %}">Edit Post</a></p>
-    <p><a href="{% url 'public-author-post-delete-page' author.id entry.serial %}">Delete Post</a></p>
-    {% endif %}
-</div>
-<hr>
-{% empty %}
-<p>No public posts yet.</p>
-{% endfor %}
+        {% if is_owner %}
+        <!-- Owner Actions grid -->
+        <div class="features" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 20px;">
+            <a href="{% url 'public-author-profile-edit-page' author.id %}"
+                style="text-decoration: none; color: inherit;">
+                <div class="feature-card" style="text-align: center; cursor: pointer;">
+                    <h3>🛠 Edit Profile</h3>
+                </div>
+            </a>
+            <a href="{% url 'public-author-post-create-page' author.id %}"
+                style="text-decoration: none; color: inherit;">
+                <div class="feature-card" style="text-align: center; cursor: pointer;">
+                    <h3>📝 Create Post</h3>
+                </div>
+            </a>
+            <a href="{% url 'follow-requests-page' author.id %}" style="text-decoration: none; color: inherit;">
+                <div class="feature-card" style="text-align: center; cursor: pointer;">
+                    <h3>👥 Follow Requests</h3>
+                </div>
+            </a>
+        </div>
+        {% endif %}
+
+        <!-- Posts Feed Section -->
+        <div class="feed-container">
+            <h2>{{ is_owner|yesno:"Your Posts,Public Posts" }}</h2>
+
+            {% for entry in entries %}
+            <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
+                <h3 style="margin-top: 0; color: #333;">{{ entry.title }}</h3>
+                <p>{{ entry.content }}</p>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
+                    <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
+
+                    {% if is_owner %}
+                    <div style="display: flex; gap: 10px;">
+                        <a href="{% url 'public-author-post-edit-page' author.id entry.serial %}" class="accent-btn"
+                            style="padding: 5px 12px; font-size: 14px;">Edit</a>
+                        <a href="{% url 'public-author-post-delete-page' author.id entry.serial %}" class="logout-btn"
+                            style="padding: 5px 12px; font-size: 14px;">Delete</a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="feature-card" style="margin-bottom: 20px; text-align: center;">
+                <p>No posts yet.</p>
+            </div>
+            {% endfor %}
+            <hr style="margin: 40px 0; border: 1px solid #eee;">
+        </div>
+
+    </div>
+</body>
+
+</html>

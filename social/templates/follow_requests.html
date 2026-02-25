@@ -1,20 +1,71 @@
-<h1>Follow Requests</h1>
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
 
-{% if follow_requests %}
-    {% for fr in follow_requests %}
-    <div>
-        <p>{{ fr.actor.display_name }} wants to follow you</p>
-        <form method="post" action="{% url 'handle-follow-request' author.id fr.id 'accept' %}">
-            {% csrf_token %}
-            <button type="submit">Accept</button>
-        </form>
-        <form method="post" action="{% url 'handle-follow-request' author.id fr.id 'reject' %}">
-            {% csrf_token %}
-            <button type="submit">Reject</button>
-        </form>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Follow Requests - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div style="grid-column: 1;">
+                <a href="{% url 'public-author-profile-page' author.id %}" class="accent-btn nav-back-btn">&larr; Back
+                    to Profile</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+            <div class="nav-user">
+                {% if user.is_authenticated %}
+                <form method="POST" action="{% url 'logout_page' %}" class="nav-logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn">Logout</button>
+                </form>
+                {% else %}
+                <a href="{% url 'login_page' %}" class="logout-btn">Login</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="feed-container">
+            <h1 class="card-title mb-30">Follow Requests</h1>
+
+            {% if follow_requests %}
+            {% for fr in follow_requests %}
+            <div class="feature-card follow-req-card">
+                <div class="follow-req-info">
+                    <h3>
+                        <a href="{% url 'public-author-profile-page' fr.actor.id %}" class="follow-req-name">{{
+                            fr.actor.display_name }}</a>
+                    </h3>
+                    <span class="follow-req-text">wants to follow you</span>
+                </div>
+
+                <div class="follow-req-actions">
+                    <form method="post" action="{% url 'handle-follow-request' author.id fr.id 'accept' %}"
+                        class="follow-req-form">
+                        {% csrf_token %}
+                        <button type="submit" class="accent-btn btn-accept">Accept</button>
+                    </form>
+                    <form method="post" action="{% url 'handle-follow-request' author.id fr.id 'reject' %}"
+                        class="follow-req-form">
+                        {% csrf_token %}
+                        <button type="submit" class="logout-btn btn-reject">Reject</button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="feature-card no-requests-card">
+                <p class="no-requests-text">You have no pending follow requests.</p>
+            </div>
+            {% endif %}
+        </div>
     </div>
-    <hr>
-    {% endfor %}
-{% else %}
-    <p>No pending follow requests.</p>
-{% endif %}
+</body>
+
+</html>

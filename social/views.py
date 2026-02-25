@@ -798,16 +798,6 @@ def author_profile_page(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     is_owner = request.user.is_authenticated and author.user_id == request.user.id
 
-    if is_owner:
-        entries = (
-            author.entries
-            .exclude(visibility=EntryVisibility.DELETED)
-            .order_by("-published_at")
-        )
-    else:
-        #only show public entries on public profile
-        entries = (author.entries.filter(visibility=EntryVisibility.PUBLIC).order_by("-published_at"))
-
     follow_status = None
     if request.user.is_authenticated and not is_owner:
         #Safety check for if user's profile actually exists
@@ -817,6 +807,25 @@ def author_profile_page(request, author_id):
 
             if follow_req:
                 follow_status = follow_req.status
+
+    if is_owner:
+        entries = (
+            author.entries
+            .exclude(visibility=EntryVisibility.DELETED)
+            .order_by("-published_at")
+        )
+    else:
+        # Show public entries, and friend-only entries if the user is a friend
+        visibility_filters = [EntryVisibility.PUBLIC]
+        if follow_status == FollowRequest.Status.ACCEPTED:
+            visibility_filters.append(EntryVisibility.FRIENDS_ONLY)
+            
+        entries = (
+            author.entries
+            .filter(visibility__in=visibility_filters)
+            .exclude(visibility=EntryVisibility.DELETED)
+            .order_by("-published_at")
+        )
 
     return render(
         request,

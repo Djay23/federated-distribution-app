@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Home - Social Distribution</title>
-    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}">
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
 </head>
 
 <body>
@@ -15,8 +15,15 @@
             <div class="nav-brand">Social Distribution</div>
             <div class="nav-user">
                 {% if user.is_authenticated %}
-                <span>Hello, {{ user.get_full_name|default:user.username }}!</span>
-                <form method="POST" action="{% url 'logout_page' %}" style="display: inline;">
+                <span>Hello, {{ user.author_profile.display_name|default:user.username }}!</span>
+
+                {% if user.author_profile %}
+                <a href="{% url 'public-author-profile-page' user.author_profile.id %}" class="accent-btn"
+                    style="margin-left: 10px; margin-right: 10px;">My Profile</a>
+                {% endif %}
+
+                <form method="POST" action="{% url 'logout_page' %}"
+                    style="display: inline-flex; align-items: center; margin: 0; padding: 0;">
                     {% csrf_token %}
                     <button type="submit" class="logout-btn" style="cursor: pointer;">Logout</button>
                 </form>
@@ -32,6 +39,31 @@
             <h1>Welcome to Social Distribution! 🎉</h1>
             <p>Your federated social network</p>
         </div>
+
+        {% if user.is_authenticated %}
+        <div class="feed-container">
+            <h2>Your Feed</h2>
+            {% for entry in feed_entries %}
+            <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
+                <h3 style="margin-top: 0;">
+                    <a href="{% url 'public-author-profile-page' entry.author.id %}"
+                        style="text-decoration: none; color: #667eea;">{{ entry.author.display_name }}</a>
+                    - {{ entry.title }}
+                </h3>
+                <p>{{ entry.content }}</p>
+                <small style="color: #666; display: block; margin-top: 10px;">Published: {{ entry.published_at|date:"F
+                    j, Y, g:i a" }} | Visibility: {{
+                    entry.get_visibility_display }}</small>
+            </div>
+            {% empty %}
+            <div class="feature-card" style="margin-bottom: 20px; text-align: center;">
+                <p>Your feed is currently empty. Visit the profile of an author to follow them and see their posts here!
+                </p>
+            </div>
+            {% endfor %}
+            <hr style="margin: 40px 0; border: 1px solid #eee;">
+        </div>
+        {% endif %}
 
         <div class="features">
             <div class="feature-card">

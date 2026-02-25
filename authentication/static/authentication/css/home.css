@@ -71,17 +71,47 @@ body {
 .logout-btn {
     background: #e53935;
     color: white;
-    padding: 8px 20px;
+    padding: 0 20px;
     border: none;
     border-radius: 6px;
     text-decoration: none;
     font-weight: 500;
+    font-family: inherit;
+    font-size: 15px;
     transition: background 0.3s ease;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 35px;
+    box-sizing: border-box;
 }
 
 .logout-btn:hover {
     background: #c62828;
+}
+
+.accent-btn {
+    background: #00b4d8;
+    color: white;
+    padding: 0 20px;
+    border: none;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: 500;
+    font-family: inherit;
+    font-size: 15px;
+    transition: background 0.3s ease;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 35px;
+    box-sizing: border-box;
+}
+
+.accent-btn:hover {
+    background: #0096c7;
 }
 
 .container {
@@ -135,4 +165,184 @@ body {
 .feature-card p {
     color: #666;
     line-height: 1.6;
+}
+
+.feed-container {
+    max-width: 900px;
+    margin: 40px auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.feed-container>h2 {
+    text-align: center;
+    margin-bottom: 20px;
+    color: #333;
+    width: 100%;
+}
+
+.feed-container .feature-card {
+    width: 100%;
+    max-width: 100%;
+}
+/* Form UI Elements */
+form p {
+    margin-bottom: 20px;
+    text-align: left;
+}
+
+form p label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 500;
+    color: #333;
+}
+
+form input,
+form textarea,
+form select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+form textarea {
+    resize: vertical;
+    min-height: 150px;
+}
+
+.helptext {
+    display: block;
+    font-size: 12px;
+    color: #666;
+    margin-top: 5px;
+}
+
+/* Base utility classes for forms */
+.nav-back-btn {
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+    display: inline-flex;
+    height: 35px;
+    align-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    text-decoration: none;
+}
+
+.nav-logout-form {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+}
+
+.card-title {
+    margin-bottom: 30px;
+    text-align: center;
+    color: #333;
+}
+
+.form-actions {
+    text-align: right;
+    margin-top: 30px;
+}
+
+.form-actions-center {
+    text-align: center;
+    margin-top: 30px;
+}
+
+.btn-large {
+    padding: 0 40px;
+    font-size: 16px;
+    height: 40px;
+}
+
+.btn-cancel {
+    background: #999;
+    box-shadow: none;
+}
+
+/* Delete Post */
+.delete-card {
+    max-width: 600px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+.text-danger {
+    margin-bottom: 20px;
+    color: #e53935;
+}
+
+.delete-msg {
+    font-size: 18px;
+    margin-bottom: 30px;
+    color: #333;
+}
+
+.delete-actions {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+}
+
+/* Follow Requests specific */
+.mb-30 {
+    margin-bottom: 30px;
+}
+
+.follow-req-card {
+    margin-bottom: 20px;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.follow-req-info h3 {
+    margin: 0;
+    display: inline-block;
+}
+
+.follow-req-name {
+    text-decoration: none;
+    color: #667eea;
+}
+
+.follow-req-text {
+    color: #666;
+    font-size: 16px;
+}
+
+.follow-req-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.follow-req-form {
+    margin: 0;
+}
+
+.btn-accept {
+    background: #4caf50;
+    box-shadow: none;
+}
+
+.btn-reject {
+    box-shadow: none;
+}
+
+.no-requests-card {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.no-requests-text {
+    font-size: 18px;
 }

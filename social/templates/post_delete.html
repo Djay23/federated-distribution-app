@@ -1,12 +1,49 @@
-<h1>Delete Post</h1>
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
 
-<p>Are you sure you want to delete "{{ entry.title }}"?</p>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delete Post - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+</head>
 
-<form method="post">
-    {% csrf_token %}
-    <button type="submit">Yes, delete</button>
-</form>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div style="grid-column: 1;">
+                <a href="{% url 'public-author-profile-page' entry.author.id %}" class="accent-btn nav-back-btn">&larr;
+                    Back to Profile</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+            <div class="nav-user">
+                {% if user.is_authenticated %}
+                <form method="POST" action="{% url 'logout_page' %}" class="nav-logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn" style="cursor: pointer;">Logout</button>
+                </form>
+                {% else %}
+                <a href="{% url 'login_page' %}" class="logout-btn">Login</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
 
-<a href="{% url 'public-author-profile-page' entry.author.id %}">
-    Cancel
-</a>
+    <div class="container">
+        <div class="welcome-card delete-card">
+            <h1 class="delete-title">Delete Post</h1>
+
+            <p class="delete-msg">Are you sure you want to delete "<strong>{{ entry.title }}</strong>"?</p>
+
+            <form method="post" class="delete-actions">
+                {% csrf_token %}
+                <a href="{% url 'public-author-profile-page' entry.author.id %}"
+                    class="accent-btn btn-cancel">Cancel</a>
+                <button type="submit" class="logout-btn">Yes, delete</button>
+            </form>
+        </div>
+    </div>
+</body>
+
+</html>

@@ -7,7 +7,26 @@ from django.shortcuts import render, redirect
 
 @login_required
 def home_page(request):
-    return render(request, 'home.html')
+    from social.models import FollowRequest, Entry, EntryVisibility
+    
+    current_author = getattr(request.user, "author_profile", None)
+    feed_entries = []
+    
+    if current_author:
+        # Find all authors this user is following
+        following_requests = FollowRequest.objects.filter(
+            actor=current_author, 
+            status=FollowRequest.Status.ACCEPTED
+        )
+        followed_authors = [req.object for req in following_requests]
+        
+        # Get their PUBLIC and FRIENDS_ONLY posts
+        feed_entries = Entry.objects.filter(
+            author__in=followed_authors,
+            visibility__in=[EntryVisibility.PUBLIC, EntryVisibility.FRIENDS_ONLY]
+        ).exclude(visibility=EntryVisibility.DELETED).order_by('-published_at')
+
+    return render(request, 'home.html', {"feed_entries": feed_entries})
 
 def register_page(request):
     '''
