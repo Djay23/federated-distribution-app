@@ -1018,11 +1018,11 @@ def stream_page(request):
     mutual_friends_ids = FollowRequest.objects.filter(actor__in=following_ids, object=current_author, status=FollowRequest.Status.ACCEPTED).values_list('actor_id', flat=True)
 
     #Prevent several trips to DB using Q for when our number of entries increases
-    entries = Entry.objects.exclude(EntryVisibility.DELETED).filter(
+    entries = Entry.objects.exclude(visibility=EntryVisibility.DELETED).filter(
         Q(visibility=EntryVisibility.PUBLIC) |
-        Q(visibility=EntryVisibility.FRIENDS, author__id__in=mutual_friends_ids) |
-        Q(visibility=EntryVisibility.PRIVATE, author=current_author)
-    ).order_by('-created_at')
+        Q(visibility=EntryVisibility.UNLISTED, author__id__in=mutual_friends_ids) |
+        Q(visibility=EntryVisibility.FRIENDS_ONLY, author=current_author)
+    ).order_by('-published_at')
 
     return render(request, "stream.html", {
         "entries": entries,
