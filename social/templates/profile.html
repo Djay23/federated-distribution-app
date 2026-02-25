@@ -3,6 +3,7 @@
 {% if is_owner %}
 <p><a href="{% url 'public-author-profile-edit-page' author.id %}">Edit Profile</a></p>
 <p><a href="{% url 'public-author-post-create-page' author.id %}">Create Post</a></p>
+<p><a href="{% url 'follow-requests-page' author.id %}">Follow Requests</a></p>
 {% endif %}
 
 {% if not is_owner and request.user.is_authenticated %}
