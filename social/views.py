@@ -1007,6 +1007,28 @@ def handle_follow_request(request, author_id, request_id, action):
     
     return redirect(reverse("follow-requests-page", kwargs={"author_id": author_id}))
 
+@login_required
+def stream_page(request):
+    current_author = request.user.author_profile
+
+    #For the authors current user follows
+    following_ids = list(FollowRequest.objects.filter(actor=current_author, status=FollowRequest.Status.ACCEPTED).values_list('object_id', flat=True))
+
+    #Authors that follow each other back
+    mutual_friends_ids = list(FollowRequest.objects.filter(actor__in=following_ids, object=current_author, status=FollowRequest.Status.ACCEPTED).values_list('actor_id', flat=True))
+
+    #Prevent several trips to DB using Q for when our number of entries increases
+    entries = Entry.objects.filter(
+        Q(visibility=EntryVisibility.PUBLIC) |
+        Q(visibility=EntryVisibility.UNLISTED, author__id__in=following_ids) |
+        Q(visibility=EntryVisibility.FRIENDS_ONLY, author_id__in=mutual_friends_ids)
+    ).order_by('-published_at')
+
+    return render(request, "stream.html", {
+        "entries": entries,
+        "current_author": current_author,
+    })
+
 class ImageUploadView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
