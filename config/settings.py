@@ -50,7 +50,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
-    'social',
+    'social.apps.SocialConfig',
     'authentication',
 ]
 
