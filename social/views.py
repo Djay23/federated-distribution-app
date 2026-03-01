@@ -803,7 +803,7 @@ def author_profile_page(request, author_id):
     #Create entries for github activity
     if author.github:
         print("Import for github called")
-        import_github_activity_for_author(author, limit=10, throttle_minutes=10)
+        import_github_activity_for_author(author, limit=5, throttle_minutes=10)
     is_friend = False
     if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
         current_author = request.user.author_profile
