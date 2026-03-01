@@ -45,11 +45,12 @@
             {% if query %}
             <h3 style="margin-bottom: 20px;">Search Results for "{{ query }}"</h3>
             {% if search_results %}
-            <div class="features" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));">
+            <div class="features" style="grid-template-columns: repeat(3, 1fr); width: 100%;">
                 {% for author in search_results %}
                 <a href="{% url 'public-author-profile-page' author.id %}"
                     style="text-decoration: none; color: inherit;">
-                    <div class="feature-card" style="text-align: center; cursor: pointer; transition: transform 0.2s;">
+                    <div class="feature-card"
+                        style="text-align: center; cursor: pointer; transition: transform 0.2s; height: 100%; box-sizing: border-box;">
                         {% if author.profile_image %}
                         <img src="{{ author.profile_image }}" width="80" height="80" alt="{{ author.display_name }}"
                             style="border-radius: 50%; object-fit: cover; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
