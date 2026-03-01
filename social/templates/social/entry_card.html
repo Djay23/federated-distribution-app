@@ -35,7 +35,22 @@
     {% endif %}
 
     <div class="post-card-actions" onclick="event.stopPropagation()">
-        <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
+        {% if request.user.is_authenticated %}
+            {% if entry.id in liked_entry_ids %}
+            <form method="POST" action="{% url 'unlike-entry' entry.author.id entry.serial %}" style="display: inline;">
+                {% csrf_token %}
+                <button type="submit" class="post-action-btn" style="color: #e0245e; cursor: pointer;">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</button>
+            </form>
+            {% else %}
+            <form method="POST" action="{% url 'like-entry' entry.author.id entry.serial %}" style="display: inline;">
+                {% csrf_token %}
+<button type="submit" class="post-action-btn" style="cursor: pointer;">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</button>
+            </form>
+            {% endif %}
+        {% else %}
+            <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
+        {% endif %}
+
         {% if entry.visibility == "PUBLIC" or entry.visibility == "UNLISTED" %}
         <button class="post-action-btn share" onclick="sharePost('{{ request.scheme }}://{{ request.get_host }}{% url 'entry-detail-page' entry.author.id entry.serial %}')" type="button">🔗 Share</button>
         {% endif %}

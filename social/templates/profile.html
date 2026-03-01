@@ -167,20 +167,20 @@
                 {% endif %}
 
                 <div class="post-card-actions" onclick="event.stopPropagation()">
-                    <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
-
-                    {% if user.is_authenticated and not is_owner %}
+                    {% if user.is_authenticated %}
                         {% if entry.id in liked_entry_ids %}
                         <form method="POST" action="{% url 'unlike-entry' author.id entry.serial %}" style="display: inline;">
                             {% csrf_token %}
-                            <button type="submit" class="post-action-btn" style="color: #e0245e; cursor: pointer;">❤️ Unlike</button>
+                            <button type="submit" class="post-action-btn" style="color: #e0245e; cursor: pointer;">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</button>
                         </form>
                         {% else %}
                         <form method="POST" action="{% url 'like-entry' author.id entry.serial %}" style="display: inline;">
                             {% csrf_token %}
-                            <button type="submit" class="post-action-btn" style="cursor: pointer;">🤍 Like</button>
+<button type="submit" class="post-action-btn" style="cursor: pointer;">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</button>
                         </form>
                         {% endif %}
+                    {% else %}
+                        <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
                     {% endif %}
 
                     {% if is_owner %}

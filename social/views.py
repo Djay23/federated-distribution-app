@@ -1125,9 +1125,15 @@ def stream_page(request):
         Q(visibility=EntryVisibility.FRIENDS_ONLY, author_id__in=mutual_friends_ids)
     ).annotate(like_count=Count('likes')).order_by('-published_at')
 
+    liked_entry_ids = list(
+        EntryLike.objects.filter(author=current_author)
+        .values_list('entry_id', flat=True)
+    )
+
     return render(request, "stream.html", {
         "entries": entries,
         "current_author": current_author,
+        "liked_entry_ids": liked_entry_ids,
     })
 
 class ImageUploadView(APIView):
@@ -1288,44 +1294,30 @@ def my_images_page(request):
     return render(request, "social/my_images.html", {"images": image_data})
 
 @login_required
-def like_entry(request, author_id, entry_serial):
+def like_entry(request, author_id, serial):
     """
-    Like an entry using the API endpoint
+    Like an entry, then redirect back to wherever the user came from.
     """
     if request.method == "POST":
-        # Get the entry
-        entry = get_object_or_404(Entry, author_id=author_id, serial=entry_serial)
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         current_author = request.user.author_profile
-        
-        # check if already liked
+
         if not EntryLike.objects.filter(entry=entry, author=current_author).exists():
-            # Create FQID for the like
             base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             like_id = uuid.uuid4().hex
             fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
-            
-            # create the like 
-            EntryLike.objects.create(
-                fqid=fqid,
-                entry=entry,
-                author=current_author
-            )
-    
-    # redirect back to the profile page
-    return redirect('public-author-profile-page', author_id=author_id)
+            EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
 
 @login_required
-def unlike_entry(request, author_id, entry_serial):
+def unlike_entry(request, author_id, serial):
     """
-    Unlike an entry
+    Unlike an entry, then redirect back to wherever the user came from.
     """
     if request.method == "POST":
-        # Get the entry
-        entry = get_object_or_404(Entry, author_id=author_id, serial=entry_serial)
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         current_author = request.user.author_profile
-        
-        # delete the like directly
         EntryLike.objects.filter(entry=entry, author=current_author).delete()
-    
-    # redirect back to the profile page
-    return redirect('public-author-profile-page', author_id=author_id)
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))

@@ -8,7 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from .forms import RegisterForm
-from social.models import Author, FollowRequest, Entry, EntryVisibility
+from social.models import Author, FollowRequest, Entry, EntryLike, EntryVisibility
 
 
 @login_required
@@ -42,9 +42,17 @@ def home_page(request):
                 status=FollowRequest.Status.PENDING
             ).count() 
 
+    liked_entry_ids = []
+    if current_author:
+        liked_entry_ids = list(
+            EntryLike.objects.filter(author=current_author)
+            .values_list('entry_id', flat=True)
+        )
+
     return render(request, 'home.html', {
         "feed_entries": feed_entries,
-        "incoming_follow_requests_count": incoming_follow_requests_count
+        "incoming_follow_requests_count": incoming_follow_requests_count,
+        "liked_entry_ids": liked_entry_ids,
     })
 
 
