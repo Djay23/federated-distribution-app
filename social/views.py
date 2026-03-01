@@ -1153,3 +1153,52 @@ def friends_list_view(request):
         "authors": authors,
         "page_title": "Friends"
     })
+
+from .forms import ImageUploadForm
+
+@login_required
+def image_upload_page(request):
+    """
+    Dedicated view for uploading images.
+    Returns a markdown snippet to the user upon success.
+    """
+    if request.method == 'POST':
+        form = ImageUploadForm(request.POST, request.FILES)
+        if form.is_valid():
+            hosted_image = form.save(commit=False)
+            hosted_image.uploader = request.user.author_profile
+            # Grab content type from the uploaded file
+            hosted_image.content_type = getattr(hosted_image.file.file, 'content_type', '')
+            hosted_image.save()
+            
+            image_url = request.build_absolute_uri(hosted_image.file.url)
+            markdown_snippet = f"![image]({image_url})"
+            
+            return render(request, "social/image_upload.html", {
+                "form": form,
+                "success": True,
+                "markdown_snippet": markdown_snippet
+            })
+    else:
+        form = ImageUploadForm()
+        
+    return render(request, "social/image_upload.html", {"form": form})
+
+@login_required
+def my_images_page(request):
+    """
+    View for the author to see all their uploaded images and get markdown snippets.
+    """
+    images = HostedImage.objects.filter(uploader=request.user.author_profile).order_by('-created_at')
+    
+    # Pre-calculate absolute URLs
+    image_data = []
+    for image in images:
+        abs_url = request.build_absolute_uri(image.file.url)
+        image_data.append({
+            'url': abs_url,
+            'markdown': f"![image]({abs_url})"
+        })
+        
+    return render(request, "social/my_images.html", {"images": image_data})
+

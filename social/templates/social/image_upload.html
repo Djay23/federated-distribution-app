@@ -1,0 +1,80 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Image - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.5">
+    <style>
+        .success-box {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: left;
+        }
+
+        .code-snippet {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            display: block;
+            margin-top: 10px;
+            font-size: 14px;
+            word-break: break-all;
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div style="grid-column: 1;">
+                <a href="javascript:history.back()" class="accent-btn nav-back-btn">&larr; Back</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="welcome-card form-card">
+            <h1 class="card-title">Upload an Image</h1>
+
+            <p style="text-align: center; color: #666; margin-bottom: 30px;">
+                Upload an image to host it on our node. You'll get a Markdown link to embed it in your posts!
+            </p>
+
+            {% if success %}
+            <div class="success-box">
+                <h3 style="margin-bottom: 10px;">✅ Image Uploaded Successfully!</h3>
+                <p>Copy the markdown snippet below and paste it into your post's content:</p>
+                <code class="code-snippet">{{ markdown_snippet }}</code>
+            </div>
+            <div style="text-align: center; margin-bottom: 20px;">
+                <a href="{% url 'my-images-page' %}" class="accent-btn"
+                    style="background: var(--text-muted); margin-right: 10px;">View My Images</a>
+                <a href="{% url 'image-upload-page' %}" class="accent-btn">Upload Another</a>
+            </div>
+            {% else %}
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                {{ form.as_p }}
+                <div class="form-actions-center">
+                    <button type="submit" class="accent-btn btn-large">Upload Image</button>
+                    <a href="{% url 'my-images-page' %}"
+                        style="display: block; margin-top: 20px; color: var(--text-muted); text-decoration: none;">View
+                        My Images -></a>
+                </div>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</body>
+
+</html>
