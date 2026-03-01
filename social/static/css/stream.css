@@ -1,0 +1,14 @@
+/* Force markdown images to never overflow the box */
+.stream-entry img {
+    max-width: 100% !important;
+    height: auto !important;
+    display: block;
+    border-radius: 6px;
+    margin-top: 10px;
+    box-sizing: border-box;
+}
+
+.stream-entry {
+    overflow: hidden;
+    word-wrap: break-word;
+}

@@ -1,0 +1,18 @@
+/* Force markdown images to never overflow the box */
+div.entry-card img {
+    max-width: 100% !important;
+    height: auto !important;
+    display: block;
+    border-radius: 6px;
+    margin-top: 10px;
+    box-sizing: border-box;
+}
+
+div.entry-card {
+    overflow: hidden;
+    word-wrap: break-word;
+    border: 1px solid #ccc;
+    padding: 15px;
+    margin: 15px 0;
+    border-radius: 5px;
+}
