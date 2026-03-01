@@ -1,11 +1,18 @@
 {% load static %}
 <link rel="stylesheet" href="{% static 'css/stream.css' %}">
-<h1>Your Stream Page</h1>
-<p><a href="{% url 'public-entries-page' %}">Browse All Public Entries →</a></p>
+<link rel="stylesheet" href="{% static 'css/home.css' %}"> <!-- include home.css for styling -->
 
+<!-- container with header and browse link -->
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h1>Your Stream Page</h1>
+    <p><a href="{% url 'public-entries-page' %}">Browse All Public Entries →</a></p>
+</div>
+
+<!-- empty state message when no entries -->
 {% if not entries %}
 <p>You do not have any entries to view yet. Follow authors to see their posts!</p>
 {% endif %}
+
 
 {% for entry in entries %}
 {% include "social/entry_card.html" %}
