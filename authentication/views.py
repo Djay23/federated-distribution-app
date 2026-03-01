@@ -5,6 +5,8 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 from django.contrib import messages
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import ensure_csrf_cookie
 
 @login_required
 def home_page(request):
@@ -29,6 +31,7 @@ def home_page(request):
 
     return render(request, 'home.html', {"feed_entries": feed_entries})
 
+@never_cache
 def register_page(request):
     '''
     register flow
@@ -59,6 +62,8 @@ def register_page(request):
         
     return render(request, 'register.html', {'form': form})
 
+@never_cache
+@ensure_csrf_cookie
 def login_page(request):
     # If user is already logged in, redirect to home
     if request.user.is_authenticated:
