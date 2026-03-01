@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.conf import settings
 from django.db.models import Q, Count
 from urllib.parse import unquote
+from .github_activity import import_github_activity_for_author
 import uuid
 
 from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility, HostedImage
@@ -799,6 +800,10 @@ def author_profile_page(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     is_owner = request.user.is_authenticated and author.user_id == request.user.id
 
+    #Create entries for github activity
+    if author.github:
+        print("Import for github called")
+        import_github_activity_for_author(author, limit=10, throttle_minutes=10)
     is_friend = False
     if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
         current_author = request.user.author_profile
@@ -852,6 +857,7 @@ def author_profile_page(request, author_id):
             "follow_request": follow_status
         },
     )
+
 
 @login_required
 def author_profile_edit_page(request, author_id):

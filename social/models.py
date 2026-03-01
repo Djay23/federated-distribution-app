@@ -48,6 +48,9 @@ class Author(models.Model):
     # Critical field for fast logic/queries
     is_local = models.BooleanField(default=True, db_index=True)
 
+    #track when we last used 
+    last_github_sync = models.DateTimeField(null=True, blank=True)
+
     # Only local authors have a Django auth account
     user = models.OneToOneField(
         User,
@@ -124,6 +127,9 @@ class Entry(models.Model):
         on_delete=models.CASCADE,
         related_name="entries",
     )
+
+    #field for github events this prevents duplicate entries when they are pulled from githib
+    github_event_id = models.CharField(max_length=255, blank=True, null=True, unique=True)
 
     title = models.CharField(max_length=255, blank=True)
     content = models.TextField(blank=True)
