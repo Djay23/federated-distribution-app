@@ -28,6 +28,7 @@ from social.views import (
     follow_author,
     stream_page,
     author_search_page,
+    public_entries_page,
 )
 
 urlpatterns = [
@@ -74,6 +75,9 @@ urlpatterns = [
     ),
     path(
         'authors/search/', author_search_page, name='author-search-page'
+    ),
+    path(
+        'public/', public_entries_page, name='public-entries-page'
     ),
 
 ]
