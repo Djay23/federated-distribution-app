@@ -8,6 +8,12 @@ See [the web page](https://uofa-cmput404.github.io/general/project.html) for a d
 
 Make a distributed social network!
 
+## API Documentation
+
+Comprehensive endpoint documentation (when/how/why usage notes, request/response field dictionaries with types/examples/purpose, pagination behavior, and multiple endpoint examples) is available at:
+
+- [docs/API_REFERENCE.md](docs/API_REFERENCE.md)
+
 ## Teammates
 * Waylon
 * Tabrez
