@@ -82,7 +82,6 @@ def import_github_activity_for_author(author, limit: int = 5, throttle_minutes: 
     Fetch author's public GitHub activity and create PUBLIC Entries for new events.
     Returns number of new entries created.
     """
-    print("IMPORTER CALLED", author.id, author.github)
     if not author.github:
         return 0
 

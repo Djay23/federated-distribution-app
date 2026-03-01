@@ -802,7 +802,6 @@ def author_profile_page(request, author_id):
     liked_entry_ids = []
     #Create entries for github activity
     if author.github:
-        print("Import for github called")
         import_github_activity_for_author(author, limit=5, throttle_minutes=10)
     is_friend = False
     if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
