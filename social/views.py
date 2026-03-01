@@ -1094,6 +1094,27 @@ def author_search_page(request):
     })
 
 @login_required
+def public_entries_page(request):
+    """
+    Browse all public entries from all authors (local and received in inbox).
+    This includes:
+    - All local public entries
+    - All public entries received in any inbox (when federation is implemented)
+    """
+    current_author = request.user.author_profile
+    
+    # For now, show all local public entries
+    # When federation is implemented, this will also include entries from inbox
+    entries = Entry.objects.filter(
+        visibility=EntryVisibility.PUBLIC
+    ).exclude(
+        visibility=EntryVisibility.DELETED
+    ).order_by('-published_at')
+    
+    return render(request, "public_entries.html", {
+        "entries": entries,
+        "current_author": current_author,
+@login_required
 def followers_list_view(request):
     current_author = getattr(request.user, "author_profile", None)
     if not current_author:

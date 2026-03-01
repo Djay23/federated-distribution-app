@@ -29,6 +29,7 @@ from social.views import (
     unfollow_author,
     stream_page,
     author_search_page,
+    public_entries_page,
     followers_list_view,
     following_list_view,
     friends_list_view,
@@ -82,6 +83,10 @@ urlpatterns = [
     path(
         'authors/search/', author_search_page, name='author-search-page'
     ),
+    path(
+        'public/', public_entries_page, name='public-entries-page'
+    ),
+
     path('profile/followers/', followers_list_view, name='profile_followers'),
     path('profile/following/', following_list_view, name='profile_following'),
     path('profile/friends/', friends_list_view, name='profile_friends'),
