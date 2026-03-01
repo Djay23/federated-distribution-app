@@ -860,6 +860,45 @@ def author_profile_page(request, author_id):
         },
     )
 
+def entry_detail_page(request, author_id, serial):
+    """
+    Public detail page for a single post.
+    No login required for PUBLIC / UNLISTED posts.
+    FRIENDS_ONLY requires mutual follow.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    entry = get_object_or_404(
+        Entry.objects.annotate(like_count=Count('likes')),
+        author=author, serial=serial,
+    )
+
+    if entry.visibility == EntryVisibility.DELETED:
+        from django.http import Http404
+        raise Http404
+
+    if entry.visibility == EntryVisibility.FRIENDS_ONLY:
+        if not request.user.is_authenticated:
+            return HttpResponseForbidden("You must be logged in to view this post.")
+        if not hasattr(request.user, 'author_profile'):
+            return HttpResponseForbidden("You do not have permission to view this post.")
+        current_author = request.user.author_profile
+        is_owner = author.user_id == request.user.id
+        if not is_owner:
+            follows_them = FollowRequest.objects.filter(
+                actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
+            ).exists()
+            they_follow_us = FollowRequest.objects.filter(
+                actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
+            ).exists()
+            if not (follows_them and they_follow_us):
+                return HttpResponseForbidden("You do not have permission to view this post.")
+
+    return render(request, "social/post_detail.html", {
+        "entry": entry,
+        "author": author,
+    })
+
+
 @login_required
 def author_profile_edit_page(request, author_id):
     '''

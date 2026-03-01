@@ -1,0 +1,100 @@
+{% load static %}
+{% load markdownify %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ entry.title|default:"Post" }} – {{ author.display_name }}</title>
+    <link rel="stylesheet" href="{% static 'css/home.css' %}">
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div style="grid-column: 1;">
+                <a href="{% url 'public-author-profile-page' author.id %}" class="accent-btn"
+                    style="background: rgba(255,255,255,0.2); color: white; display: inline-flex; height: 35px; align-items: center; border: 1px solid rgba(255,255,255,0.4); text-decoration: none;">&larr;
+                    Back to Profile</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+            <div class="nav-user">
+                {% if user.is_authenticated %}
+                <form method="POST" action="{% url 'logout_page' %}" style="display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn" style="cursor: pointer;">Logout</button>
+                </form>
+                {% else %}
+                <a href="{% url 'login_page' %}" class="logout-btn">Login</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="feed-container" style="max-width: 680px; margin: 0 auto;">
+            <div class="post-card post-card-detail">
+                <div class="post-card-header">
+                    <div class="post-card-avatar">
+                        {% if author.profile_image %}
+                        <img src="{{ author.profile_image }}" alt="">
+                        {% else %}
+                        {{ author.display_name|first|upper }}
+                        {% endif %}
+                    </div>
+                    <div class="post-card-author">
+                        <a href="{% url 'public-author-profile-page' author.id %}" class="post-card-displayname">{{ author.display_name }}</a>
+                        <span class="post-card-meta">@{{ author.user.username|default:"remote" }} · {{ entry.published_at|timesince }} ago</span>
+                    </div>
+                </div>
+
+                {% if entry.title %}
+                <div class="post-card-title" style="font-size: 22px;">
+                    {{ entry.title }}
+                </div>
+                {% endif %}
+
+                {% if entry.content %}
+                <div class="post-card-body">
+                    {% if entry.content_type == "text/markdown" %}
+                    {{ entry.content|markdownify|safe }}
+                    {% else %}
+                    <p style="white-space: pre-wrap;">{{ entry.content }}</p>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if entry.image %}
+                <img src="{{ entry.image }}" alt="{{ entry.title }}" class="post-card-image">
+                {% endif %}
+
+                <div style="padding: 8px 16px; color: #888; font-size: 13px; border-top: 1px solid #eee;">
+                    {{ entry.published_at|date:"F j, Y, g:i a" }}
+                </div>
+
+                <div class="post-card-actions">
+                    <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
+                    {% if entry.visibility == "PUBLIC" or entry.visibility == "UNLISTED" %}
+                    <button class="post-action-btn share" onclick="sharePost(window.location.href)" type="button">🔗 Share</button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Share toast -->
+    <div id="share-toast" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:9999;">Link copied to clipboard!</div>
+
+    <script>
+    function sharePost(url) {
+        navigator.clipboard.writeText(url).then(function() {
+            var toast = document.getElementById('share-toast');
+            toast.style.display = 'block';
+            setTimeout(function() { toast.style.display = 'none'; }, 2000);
+        });
+    }
+    </script>
+</body>
+
+</html>

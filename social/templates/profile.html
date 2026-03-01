@@ -131,64 +131,89 @@
             <h2>{{ is_owner|yesno:"Your Posts,Public Posts" }}</h2>
 
             {% for entry in entries %}
-            <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
-                <h3 style="margin-top: 0; color: #333;">{{ entry.title }}</h3>
-                {% if entry.content_type == "text/markdown" %}
-                <div class="entry-content markdown">{{ entry.content|markdownify|safe }}</div>
-                {% else %}
-                <p>{{ entry.content }}</p>
+            <div class="post-card" onclick="window.location='{% url 'entry-detail-page' entry.author.id entry.serial %}'" style="cursor: pointer;">
+                <div class="post-card-header">
+                    <div class="post-card-avatar">
+                        {% if entry.author.profile_image %}
+                        <img src="{{ entry.author.profile_image }}" alt="">
+                        {% else %}
+                        {{ entry.author.display_name|first|upper }}
+                        {% endif %}
+                    </div>
+                    <div class="post-card-author">
+                        <a href="{% url 'public-author-profile-page' entry.author.id %}" class="post-card-displayname">{{ entry.author.display_name }}</a>
+                        <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {{ entry.published_at|timesince }} ago</span>
+                    </div>
+                </div>
+
+                {% if entry.title %}
+                <div class="post-card-title">
+                    <a href="{% url 'entry-detail-page' entry.author.id entry.serial %}">{{ entry.title }}</a>
+                </div>
+                {% endif %}
+
+                {% if entry.content %}
+                <div class="post-card-body">
+                    {% if entry.content_type == "text/markdown" %}
+                    {{ entry.content|markdownify|safe }}
+                    {% else %}
+                    <p style="white-space: pre-wrap;">{{ entry.content }}</p>
+                    {% endif %}
+                </div>
                 {% endif %}
 
                 {% if entry.image %}
-                <img src="{{ entry.image }}" alt="{{ entry.title }}" style="max-width: 100%; border-radius: 8px; margin-top: 10px;">
+                <img src="{{ entry.image }}" alt="{{ entry.title }}" class="post-card-image">
                 {% endif %}
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
-                    <div style="display: flex; flex-direction: column; gap: 5px;">
-                        <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
-                        <small style="color: #666;"><strong>{{ entry.like_count }} like{{ entry.like_count|pluralize }}</strong></small>
-                    </div>
-                    <!-- LIKE BUTTONS - Only show for logged-in users who are NOT the owner -->
+
+                <div class="post-card-actions" onclick="event.stopPropagation()">
+                    <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
+
                     {% if user.is_authenticated and not is_owner %}
-                    <div>
                         {% if entry.id in liked_entry_ids %}
-                            <!-- Unlike button - uses the unlike-entry URL -->
-                            <form method="POST" action="{% url 'unlike-entry' author.id entry.serial %}" style="display: inline;">
-                                {% csrf_token %}
-                                <button type="submit" style="background: #ff6b6b; color: white; border: none; border-radius: 20px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
-                                    ❤️ Unlike
-                                </button>
-                            </form>
+                        <form method="POST" action="{% url 'unlike-entry' author.id entry.serial %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="post-action-btn" style="color: #e0245e; cursor: pointer;">❤️ Unlike</button>
+                        </form>
                         {% else %}
-                            <!-- Like button - uses the like-entry URL -->
-                            <form method="POST" action="{% url 'like-entry' author.id entry.serial %}" style="display: inline;">
-                                {% csrf_token %}
-                                <button type="submit" style="background: white; border: 1px solid #ddd; border-radius: 20px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
-                                    🤍 Like
-                                </button>
-                            </form>
+                        <form method="POST" action="{% url 'like-entry' author.id entry.serial %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="post-action-btn" style="cursor: pointer;">🤍 Like</button>
+                        </form>
                         {% endif %}
-                    </div>
                     {% endif %}
-                    
+
                     {% if is_owner %}
-                    <div style="display: flex; gap: 10px;">
-                        <a href="{% url 'public-author-post-edit-page' author.id entry.serial %}" class="accent-btn"
-                            style="padding: 5px 12px; font-size: 14px;">Edit</a>
-                        <a href="{% url 'public-author-post-delete-page' author.id entry.serial %}" class="logout-btn"
-                            style="padding: 5px 12px; font-size: 14px;">Delete</a>
-                    </div>
+                    <a href="{% url 'public-author-post-edit-page' author.id entry.serial %}" class="post-action-btn" style="text-decoration: none;">✏️ Edit</a>
+                    <a href="{% url 'public-author-post-delete-page' author.id entry.serial %}" class="post-action-btn" style="text-decoration: none; color: #e0245e;">🗑 Delete</a>
+                    {% endif %}
+
+                    {% if entry.visibility == "PUBLIC" or entry.visibility == "UNLISTED" %}
+                    <button class="post-action-btn share" onclick="sharePost('{{ request.scheme }}://{{ request.get_host }}{% url 'entry-detail-page' entry.author.id entry.serial %}')" type="button">🔗 Share</button>
                     {% endif %}
                 </div>
             </div>
             {% empty %}
-            <div class="feature-card" style="margin-bottom: 20px; text-align: center;">
+            <div class="post-card" style="text-align: center;">
                 <p>No posts yet.</p>
             </div>
             {% endfor %}
-            <hr style="margin: 40px 0; border: 1px solid #eee;">
         </div>
 
     </div>
+
+    <!-- Share toast -->
+    <div id="share-toast" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:9999;">Link copied to clipboard!</div>
+
+    <script>
+    function sharePost(url) {
+        navigator.clipboard.writeText(url).then(function() {
+            var toast = document.getElementById('share-toast');
+            toast.style.display = 'block';
+            setTimeout(function() { toast.style.display = 'none'; }, 2000);
+        });
+    }
+    </script>
 </body>
 
 </html>
