@@ -145,7 +145,29 @@
                         <small style="color: #666;"><strong>{{ entry.like_count }} {{
                                 entry.like_count|pluralize:"like,likes" }}</strong></small>
                     </div>
-
+                    <!-- LIKE BUTTONS - Only show for logged-in users who are NOT the owner -->
+                    {% if user.is_authenticated and not is_owner %}
+                    <div>
+                        {% if entry.id in liked_entry_ids %}
+                            <!-- Unlike button - uses the unlike-entry URL -->
+                            <form method="POST" action="{% url 'unlike-entry' author.id entry.serial %}" style="display: inline;">
+                                {% csrf_token %}
+                                <button type="submit" style="background: #ff6b6b; color: white; border: none; border-radius: 20px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
+                                    ❤️ Unlike
+                                </button>
+                            </form>
+                        {% else %}
+                            <!-- Like button - uses the like-entry URL -->
+                            <form method="POST" action="{% url 'like-entry' author.id entry.serial %}" style="display: inline;">
+                                {% csrf_token %}
+                                <button type="submit" style="background: white; border: 1px solid #ddd; border-radius: 20px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
+                                    🤍 Like
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    
                     {% if is_owner %}
                     <div style="display: flex; gap: 10px;">
                         <a href="{% url 'public-author-post-edit-page' author.id entry.serial %}" class="accent-btn"
