@@ -26,8 +26,13 @@ from social.views import (
     follow_requests_page,
     handle_follow_request,
     follow_author,
+    unfollow_author,
     stream_page,
     author_search_page,
+    public_entries_page,
+    followers_list_view,
+    following_list_view,
+    friends_list_view,
 )
 
 urlpatterns = [
@@ -64,6 +69,9 @@ urlpatterns = [
         'authors/<uuid:author_id>/follow/', follow_author, name='follow-author'
     ),
     path(
+        'authors/<uuid:author_id>/unfollow/', unfollow_author, name='unfollow-author'
+    ),
+    path(
         'authors/<uuid:author_id>/follow-requests/', follow_requests_page, name='follow-requests-page'
     ),
     path(
@@ -75,7 +83,13 @@ urlpatterns = [
     path(
         'authors/search/', author_search_page, name='author-search-page'
     ),
+    path(
+        'public/', public_entries_page, name='public-entries-page'
+    ),
 
+    path('profile/followers/', followers_list_view, name='profile_followers'),
+    path('profile/following/', following_list_view, name='profile_following'),
+    path('profile/friends/', friends_list_view, name='profile_friends'),
 ]
 
 from django.conf import settings

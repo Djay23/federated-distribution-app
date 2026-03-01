@@ -12,12 +12,13 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseForbidden
 from django.urls import reverse
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Q, Count
 from urllib.parse import unquote
 import uuid
 
 from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility, HostedImage
 from .forms import AuthorProfileForm, EntryCreateForm
+from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
     AuthorSerializer,
     AuthorSummarySerializer,
@@ -814,6 +815,7 @@ def author_profile_page(request, author_id):
         entries = (
             author.entries
             .exclude(visibility=EntryVisibility.DELETED)
+            .annotate(like_count=Count('likes'))
             .order_by("-published_at")
         )
     else:
@@ -994,6 +996,20 @@ def follow_author(request, author_id):
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
 @login_required
+def unfollow_author(request, author_id):
+    if request.method == "POST":
+        target_author = get_object_or_404(Author, id=author_id)
+        current_author = request.user.author_profile
+
+        if current_author.id != target_author.id:
+            FollowRequest.objects.filter(
+                actor=current_author,
+                object=target_author
+            ).delete()
+            
+    return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
+
+@login_required
 def follow_requests_page(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     
@@ -1043,7 +1059,7 @@ def stream_page(request):
         Q(visibility=EntryVisibility.PUBLIC) |
         Q(visibility=EntryVisibility.UNLISTED, author__id__in=following_ids) |
         Q(visibility=EntryVisibility.FRIENDS_ONLY, author_id__in=mutual_friends_ids)
-    ).order_by('-published_at')
+    ).annotate(like_count=Count('likes')).order_by('-published_at')
 
     return render(request, "stream.html", {
         "entries": entries,
@@ -1096,4 +1112,64 @@ def author_search_page(request):
     return render(request, "search_authors.html", {
         "query": query,
         "search_results": search_results,
+    })
+
+@login_required
+def public_entries_page(request):
+    """
+    Browse all public entries from all authors (local and received in inbox).
+    This includes:
+    - All local public entries
+    - All public entries received in any inbox (when federation is implemented)
+    """
+    current_author = request.user.author_profile
+    
+    # For now, show all local public entries
+    # When federation is implemented, this will also include entries from inbox
+    entries = Entry.objects.filter(
+        visibility=EntryVisibility.PUBLIC
+    ).exclude(
+        visibility=EntryVisibility.DELETED
+    ).order_by('-published_at')
+    
+    return render(request, "public_entries.html", {
+        "entries": entries,
+        "current_author": current_author,
+@login_required
+def followers_list_view(request):
+    current_author = getattr(request.user, "author_profile", None)
+    if not current_author:
+        return HttpResponseForbidden("You must have an author profile.")
+    
+    authors = get_followers(current_author)
+    return render(request, "social/relationship_list.html", {
+        "author": current_author,
+        "authors": authors,
+        "page_title": "Followers"
+    })
+
+@login_required
+def following_list_view(request):
+    current_author = getattr(request.user, "author_profile", None)
+    if not current_author:
+        return HttpResponseForbidden("You must have an author profile.")
+        
+    authors = get_following(current_author)
+    return render(request, "social/relationship_list.html", {
+        "author": current_author,
+        "authors": authors,
+        "page_title": "Following"
+    })
+
+@login_required
+def friends_list_view(request):
+    current_author = getattr(request.user, "author_profile", None)
+    if not current_author:
+        return HttpResponseForbidden("You must have an author profile.")
+        
+    authors = get_friends(current_author)
+    return render(request, "social/relationship_list.html", {
+        "author": current_author,
+        "authors": authors,
+        "page_title": "Friends"
     })

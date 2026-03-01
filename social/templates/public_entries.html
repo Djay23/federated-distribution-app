@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Browse Public Entries</title>
+</head>
+<body>
+    <h1>Browse Public Entries</h1>
+    <p>Discover what everyone is posting!</p>
+    
+    {% if not entries %}
+        <p>No public entries available yet. Be the first to post something!</p>
+    {% else %}
+        <p>Showing all public entries from local authors and received in inbox.</p>
+    {% endif %}
+
+    {% for entry in entries %}
+    <div style="border: 1px solid #ccc; padding: 15px; margin: 15px 0; border-radius: 5px;">
+        <h3>{{ entry.title }}</h3>
+        <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{ entry.author.display_name }}</a></p>
+        
+        {% if entry.content_type == "text/markdown" %}
+            <div>{{ entry.content|safe }}</div>
+        {% else %}
+            <p style="white-space: pre-wrap;">{{ entry.content }}</p>
+        {% endif %}
+        
+        <small style="color: #666;">Published: {{ entry.published_at|date:"F d, Y g:i A" }}</small>
+        <br>
+        <small style="color: #999;">Visibility: {{ entry.visibility }}</small>
+        
+        {% if entry.likes.count > 0 %}
+        <p><strong>❤️ {{ entry.likes.count }} like{{ entry.likes.count|pluralize }}</strong></p>
+        {% endif %}
+    </div>
+    <hr>
+    {% endfor %}
+
+    <div style="margin-top: 30px;">
+        <p><a href="{% url 'stream-page' %}">← Back to Your Stream</a></p>
+    </div>
+</body>
+</html>
