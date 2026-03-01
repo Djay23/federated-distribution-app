@@ -1,26 +1,12 @@
 {% load static %}
 <link rel="stylesheet" href="{% static 'css/stream.css' %}">
-{% load markdown_extras %}
 <h1>Your Stream Page</h1>
 <p><a href="{% url 'public-entries-page' %}">Browse All Public Entries →</a></p>
-<!-- test commemt -->
+
 {% if not entries %}
 <p>You do not have any entries to view yet. Follow authors to see their posts!</p>
 {% endif %}
 
 {% for entry in entries %}
-<div class="stream-entry">
-    <h3>{{ entry.title }}</h3>
-    <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{
-            entry.author.display_name }}</a></p>
-    {% if entry.content_type == "text/markdown" %}
-    <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
-    {% else %}
-    <p>{{ entry.content }}</p>
-    {% endif %}
-    <small>{{ entry.published_at }}</small>
-    <small>{{ entry.visibility }}</small>
-    <p><strong>{{ entry.like_count }} like{{ entry.like_count|pluralize }}</strong></p>
-</div>
-<hr>
+{% include "social/entry_card.html" %}
 {% endfor %}

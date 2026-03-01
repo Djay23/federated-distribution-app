@@ -85,24 +85,7 @@
         <div class="feed-container">
             <h2>Your Feed</h2>
             {% for entry in feed_entries %}
-            <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
-                <h3 style="margin-top: 0;">
-                    <a href="{% url 'public-author-profile-page' entry.author.id %}"
-                        style="text-decoration: none; color: #667eea;">{{ entry.author.display_name }}</a>
-                    - {{ entry.title }}
-                </h3>
-
-                {% if entry.content_type == "text/markdown" %}
-                {% load markdownify %}
-                <div>{{ entry.content|markdownify|safe }}</div>
-                {% else %}
-                <p style="white-space: pre-wrap;">{{ entry.content }}</p>
-                {% endif %}
-
-                <small style="color: #666; display: block; margin-top: 10px;">Published: {{ entry.published_at|date:"F
-                    j, Y, g:i a" }} | Visibility: {{
-                    entry.get_visibility_display }}</small>
-            </div>
+            {% include "social/entry_card.html" %}
             {% empty %}
             <div class="feature-card" style="margin-bottom: 20px; text-align: center;">
                 <p>Your feed is currently empty. Visit the profile of an author to follow them and see their posts here!
