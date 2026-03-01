@@ -798,7 +798,7 @@ def author_profile_page(request, author_id):
     '''
     author = get_object_or_404(Author, id=author_id)
     is_owner = request.user.is_authenticated and author.user_id == request.user.id
-
+    liked_entry_ids = []
     is_friend = False
     if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
         current_author = request.user.author_profile
@@ -810,6 +810,12 @@ def author_profile_page(request, author_id):
             actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
         ).exists()
         is_friend = follows_them and they_follow_us
+
+        liked_entry_ids = list(EntryLike.objects.filter(
+            author=current_author,
+            entry__author=author
+        ).values_list('entry_id', flat=True))
+
 
     if is_owner:
         entries = (
@@ -849,7 +855,8 @@ def author_profile_page(request, author_id):
             "entries": entries,
             "is_owner": is_owner,
             "is_friend": is_friend,
-            "follow_request": follow_status
+            "follow_request": follow_status,
+            "liked_entry_ids": liked_entry_ids,
         },
     )
 
@@ -1223,3 +1230,45 @@ def my_images_page(request):
         
     return render(request, "social/my_images.html", {"images": image_data})
 
+@login_required
+def like_entry(request, author_id, entry_serial):
+    """
+    Like an entry using the API endpoint
+    """
+    if request.method == "POST":
+        # Get the entry
+        entry = get_object_or_404(Entry, author_id=author_id, serial=entry_serial)
+        current_author = request.user.author_profile
+        
+        # check if already liked
+        if not EntryLike.objects.filter(entry=entry, author=current_author).exists():
+            # Create FQID for the like
+            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+            like_id = uuid.uuid4().hex
+            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+            
+            # create the like 
+            EntryLike.objects.create(
+                fqid=fqid,
+                entry=entry,
+                author=current_author
+            )
+    
+    # redirect back to the profile page
+    return redirect('public-author-profile-page', author_id=author_id)
+
+@login_required
+def unlike_entry(request, author_id, entry_serial):
+    """
+    Unlike an entry
+    """
+    if request.method == "POST":
+        # Get the entry
+        entry = get_object_or_404(Entry, author_id=author_id, serial=entry_serial)
+        current_author = request.user.author_profile
+        
+        # delete the like directly
+        EntryLike.objects.filter(entry=entry, author=current_author).delete()
+    
+    # redirect back to the profile page
+    return redirect('public-author-profile-page', author_id=author_id)
