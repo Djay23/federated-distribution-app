@@ -5,7 +5,7 @@ from social.models import Author, Entry, EntryContentType, EntryVisibility
 
 
 class AuthorEntryDeletionApiTests(TestCase):
-    """API parity tests for deleting entries via DELETE /api/authors/<id>/posts/<serial>/."""
+    """US/17: API parity tests for deleting entries via DELETE /api/authors/<id>/posts/<serial>/."""
 
     def setUp(self):
         """Create owner/non-owner users and baseline entries used for API delete tests."""
