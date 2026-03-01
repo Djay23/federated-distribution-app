@@ -865,6 +865,44 @@ def author_profile_page(request, author_id):
         },
     )
 
+def entry_detail_page(request, author_id, serial):
+    """
+    Public detail page for a single post.
+    No login required for PUBLIC / UNLISTED posts.
+    FRIENDS_ONLY requires mutual follow.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    entry = get_object_or_404(
+        Entry.objects.annotate(like_count=Count('likes')),
+        author=author, serial=serial,
+    )
+
+    if entry.visibility == EntryVisibility.DELETED:
+        from django.http import Http404
+        raise Http404
+
+    if entry.visibility == EntryVisibility.FRIENDS_ONLY:
+        if not request.user.is_authenticated:
+            return HttpResponseForbidden("You must be logged in to view this post.")
+        if not hasattr(request.user, 'author_profile'):
+            return HttpResponseForbidden("You do not have permission to view this post.")
+        current_author = request.user.author_profile
+        is_owner = author.user_id == request.user.id
+        if not is_owner:
+            follows_them = FollowRequest.objects.filter(
+                actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
+            ).exists()
+            they_follow_us = FollowRequest.objects.filter(
+                actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
+            ).exists()
+            if not (follows_them and they_follow_us):
+                return HttpResponseForbidden("You do not have permission to view this post.")
+
+    return render(request, "social/post_detail.html", {
+        "entry": entry,
+        "author": author,
+    })
+
 
 @login_required
 def author_profile_edit_page(request, author_id):
@@ -1092,9 +1130,15 @@ def stream_page(request):
         Q(visibility=EntryVisibility.FRIENDS_ONLY, author_id__in=mutual_friends_ids)
     ).annotate(like_count=Count('likes')).order_by('-published_at')
 
+    liked_entry_ids = list(
+        EntryLike.objects.filter(author=current_author)
+        .values_list('entry_id', flat=True)
+    )
+
     return render(request, "stream.html", {
         "entries": entries,
         "current_author": current_author,
+        "liked_entry_ids": liked_entry_ids,
     })
 
 class ImageUploadView(APIView):
@@ -1255,44 +1299,30 @@ def my_images_page(request):
     return render(request, "social/my_images.html", {"images": image_data})
 
 @login_required
-def like_entry(request, author_id, entry_serial):
+def like_entry(request, author_id, serial):
     """
-    Like an entry using the API endpoint
+    Like an entry, then redirect back to wherever the user came from.
     """
     if request.method == "POST":
-        # Get the entry
-        entry = get_object_or_404(Entry, author_id=author_id, serial=entry_serial)
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         current_author = request.user.author_profile
-        
-        # check if already liked
+
         if not EntryLike.objects.filter(entry=entry, author=current_author).exists():
-            # Create FQID for the like
             base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             like_id = uuid.uuid4().hex
             fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
-            
-            # create the like 
-            EntryLike.objects.create(
-                fqid=fqid,
-                entry=entry,
-                author=current_author
-            )
-    
-    # redirect back to the profile page
-    return redirect('public-author-profile-page', author_id=author_id)
+            EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
 
 @login_required
-def unlike_entry(request, author_id, entry_serial):
+def unlike_entry(request, author_id, serial):
     """
-    Unlike an entry
+    Unlike an entry, then redirect back to wherever the user came from.
     """
     if request.method == "POST":
-        # Get the entry
-        entry = get_object_or_404(Entry, author_id=author_id, serial=entry_serial)
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         current_author = request.user.author_profile
-        
-        # delete the like directly
         EntryLike.objects.filter(entry=entry, author=current_author).delete()
-    
-    # redirect back to the profile page
-    return redirect('public-author-profile-page', author_id=author_id)
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))

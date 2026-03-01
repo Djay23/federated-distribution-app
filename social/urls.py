@@ -124,15 +124,4 @@ urlpatterns = [
         name="liked-list",
     ),
 
-    path(
-    'authors/<uuid:author_id>/posts/<str:entry_serial>/like/',
-    views.like_entry,
-    name='like-entry'
-    ),
-    
-    path(
-        'authors/<uuid:author_id>/posts/<str:entry_serial>/unlike/',
-        views.unlike_entry,
-        name='unlike-entry'
-    ),
 ]

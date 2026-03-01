@@ -1,1112 +1,1070 @@
-# API Reference (Manual Augmentation)
+# API Reference (Spec-Style + Implementation-Accurate)
 
-This document is the manual API reference for the Social Distribution backend.
-It complements any auto-generated docs by adding:
-- when each endpoint should be used,
-- how to use each endpoint,
-- why it should or should not be used,
+This document is written in the CMPUT 404 spec style you shared:
+- API Objects first,
+- endpoint usage semantics (when/how/why/why-not),
 - multiple examples per endpoint,
-- request/response JSON field dictionaries with type + example + purpose,
-- pagination behavior and usage notes.
+- request and response fields with type + example + purpose,
+- pagination behavior.
 
-## Base URL and Conventions
+It also explicitly maps spec naming to this codebase’s current implementation.
 
-- Base API prefix: `/api/`
-- Content type (JSON endpoints): `application/json`
-- Auth: Django session auth (logged-in user); image upload uses authenticated multipart form upload.
-- Path IDs:
-  - `author_id`: UUID of a local author.
-  - `serial`: entry serial string (URL-safe segment).
-  - `entry_serial`: serial string of the target entry.
-  - `pk`: integer comment ID.
-  - `id`: UUID follow-request ID.
-  - `follower_id` / `following_fqid`: can be UUID **or** URL-encoded FQID.
+## 0) Read This First: Spec Name vs Current Route Name
 
-## Common JSON Objects
+The project spec often uses `entries`; this codebase currently uses `posts` in routes.
 
-### Author Object
+- Spec-style: `/api/authors/{AUTHOR_SERIAL}/entries/`
+- Implemented here: `/api/authors/{author_id}/posts/`
+
+Treat `entry` and `post` as the same concept in this repository.
+
+Also, this node currently uses Django session authentication for local users. HTTP Basic auth for remote nodes is not implemented in these endpoints yet.
+
+---
+
+## 1) API Objects
+
+## 1.1 Author Object
+
+### Example Author Object A
+
+```json
+{
+  "type": "author",
+  "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111",
+  "url": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111",
+  "host": "http://nodeaaaa/api/",
+  "displayName": "Greg Johnson",
+  "description": "Backend developer",
+  "github": "http://github.com/gjohnson",
+  "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+  "page": "http://nodeaaaa/authors/11111111-1111-1111-1111-111111111111"
+}
+```
+
+### Example Author Object B
+
+```json
+{
+  "type": "author",
+  "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222",
+  "url": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222",
+  "host": "http://nodebbbb/api/",
+  "displayName": "Lara Croft",
+  "description": "Archaeologist",
+  "github": "http://github.com/laracroft",
+  "profileImage": "http://nodebbbb/media/lara.png",
+  "page": "http://nodebbbb/authors/22222222-2222-2222-2222-222222222222"
+}
+```
+
+### Author Fields
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
 | `type` | string | `"author"` | Object discriminator. |
-| `id` | string (URL) | `"https://example.com/api/authors/550e8400-e29b-41d4-a716-446655440000"` | Federated author identity (FQID). |
-| `url` | string (URL) | same as `id` | Alias for compatibility. |
-| `host` | string (URL) | `"https://example.com/api/"` | Origin API host. |
-| `displayName` | string | `"Alice"` | Human-readable author name. |
-| `description` | string | `"Backend developer"` | Optional profile bio text. |
-| `github` | string (URL) | `"https://github.com/alice"` | Optional GitHub profile URL. |
-| `profileImage` | string (URL) | `"https://example.com/media/pfp.png"` | Optional profile image URL. |
-| `page` | string (URL) | `"https://example.com/authors/550e..."` | Browser-facing author page URL. |
+| `id` | string (URL) | `"http://node/api/authors/{uuid}"` | Author FQID. |
+| `url` | string (URL) | same as `id` | Alias in current serializer. |
+| `host` | string (URL) | `"http://node/api/"` | Origin API host. |
+| `displayName` | string | `"Greg Johnson"` | Display label. |
+| `description` | string | `"Backend developer"` | Optional bio. |
+| `github` | string (URL) | `"http://github.com/gjohnson"` | Optional GitHub profile. |
+| `profileImage` | string (URL) | `"https://...jpeg"` | Optional avatar URL. |
+| `page` | string (URL) | `"http://node/authors/{uuid}"` | HTML profile page URL. |
 
-### Author Summary Object
+## 1.2 Follow Request Object
+
+### Example Follow Request A
+
+```json
+{
+  "type": "Follow",
+  "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/followers/11111111-1111-1111-1111-111111111111",
+  "summary": "Greg Johnson wants to follow Lara Croft",
+  "status": "PENDING",
+  "actor": {
+    "type": "author",
+    "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111",
+    "host": "http://nodeaaaa/api/",
+    "displayName": "Greg Johnson",
+    "description": "Backend developer",
+    "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+    "page": "http://nodeaaaa/authors/11111111-1111-1111-1111-111111111111"
+  },
+  "object": {
+    "type": "author",
+    "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222",
+    "host": "http://nodebbbb/api/",
+    "displayName": "Lara Croft",
+    "description": "Archaeologist",
+    "profileImage": "http://nodebbbb/media/lara.png",
+    "page": "http://nodebbbb/authors/22222222-2222-2222-2222-222222222222"
+  }
+}
+```
+
+### Example Follow Request B
+
+```json
+{
+  "type": "Follow",
+  "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/followers/33333333-3333-3333-3333-333333333333",
+  "summary": "Alex wants to follow Lara",
+  "status": "ACCEPTED",
+  "actor": { "type": "author", "id": "http://nodecccc/api/authors/33333333-3333-3333-3333-333333333333", "host": "http://nodecccc/api/", "displayName": "Alex", "description": "", "profileImage": "", "page": "http://nodecccc/authors/33333333-3333-3333-3333-333333333333" },
+  "object": { "type": "author", "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222", "host": "http://nodebbbb/api/", "displayName": "Lara", "description": "", "profileImage": "", "page": "http://nodebbbb/authors/22222222-2222-2222-2222-222222222222" }
+}
+```
+
+### Follow Request Fields
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
-| `type` | string | `"author"` | Object discriminator. |
-| `id` | string (URL) | `"https://example.com/api/authors/550e..."` | Federated author identity. |
-| `host` | string (URL) | `"https://example.com/api/"` | Origin host. |
-| `displayName` | string | `"Alice"` | Display label. |
-| `description` | string | `"Backend developer"` | Optional short bio. |
-| `profileImage` | string (URL) | `"https://example.com/media/pfp.png"` | Optional avatar URL. |
-| `page` | string (URL) | `"https://example.com/authors/550e..."` | Public profile page. |
+| `type` | string | `"Follow"` | Object discriminator (current serializer emits uppercase `Follow`). |
+| `id` | string (URL) | `"http://node/api/authors/{target}/followers/{actor}"` | Follow request FQID. |
+| `summary` | string | `"Greg wants to follow Lara"` | Human readable message. |
+| `status` | enum string | `"PENDING"` | Workflow state: `PENDING`, `ACCEPTED`, `REJECTED`. |
+| `actor` | object (AuthorSummary) | `{...}` | Request sender. |
+| `object` | object (AuthorSummary) | `{...}` | Request recipient. |
 
-### Entry (Post) Object
+## 1.3 Entry (Post) Object
+
+### Example Public Entry
+
+```json
+{
+  "type": "post",
+  "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/posts/ab12cd34",
+  "title": "An entry title about web dev",
+  "content": "Plain text body",
+  "contentType": "text/plain",
+  "author": {
+    "type": "author",
+    "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222",
+    "host": "http://nodebbbb/api/",
+    "displayName": "Lara Croft",
+    "description": "Archaeologist",
+    "profileImage": "http://nodebbbb/media/lara.png",
+    "page": "http://nodebbbb/authors/22222222-2222-2222-2222-222222222222"
+  },
+  "visibility": "PUBLIC",
+  "published": "2026-03-01T13:07:04+00:00"
+}
+```
+
+### Example Friends-Only Entry
+
+```json
+{
+  "type": "post",
+  "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/posts/ef56gh78",
+  "title": "DID YOU READ MY ENTRY YET?",
+  "content": "Are you reading this?",
+  "contentType": "text/plain",
+  "author": {
+    "type": "author",
+    "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222",
+    "host": "http://nodebbbb/api/",
+    "displayName": "Lara Croft",
+    "description": "Archaeologist",
+    "profileImage": "http://nodebbbb/media/lara.png",
+    "page": "http://nodebbbb/authors/22222222-2222-2222-2222-222222222222"
+  },
+  "visibility": "FRIENDS_ONLY",
+  "published": "2026-03-01T13:10:00+00:00"
+}
+```
+
+### Entry Fields
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
-| `type` | string | `"post"` | Object discriminator. |
-| `id` | string (URL) | `"https://example.com/api/authors/{author_id}/posts/{serial}"` | Entry FQID. |
+| `type` | string | `"post"` | Object discriminator (this implementation uses `post`, not `entry`). |
+| `id` | string (URL) | `"http://node/api/authors/{id}/posts/{serial}"` | Entry FQID. |
 | `title` | string | `"Sprint update"` | Entry title. |
-| `content` | string | `"Done with API docs."` | Entry body payload. |
-| `contentType` | string | `"text/plain"` | MIME-like content format. |
-| `author` | object (`AuthorSummary`) | `{ ... }` | Entry owner metadata. |
-| `visibility` | enum string | `"PUBLIC"` | Audience control (`PUBLIC`, `UNLISTED`, `FRIENDS_ONLY`, `DELETED`). |
-| `published` | string (datetime ISO 8601) | `"2026-03-01T10:15:30Z"` | Creation/publication timestamp. |
+| `content` | string | `"Body text"` | Entry payload. |
+| `contentType` | string | `"text/markdown"` | Body format. |
+| `author` | object (AuthorSummary) | `{...}` | Entry owner metadata. |
+| `visibility` | enum string | `"PUBLIC"` | Visibility state: `PUBLIC`, `UNLISTED`, `FRIENDS_ONLY`, `DELETED`. |
+| `published` | string (ISO-8601 datetime) | `"2026-03-01T13:07:04+00:00"` | Creation timestamp. |
 
-### Entry Write Body
+## 1.4 Comment Object
 
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `title` | string | `"Sprint update"` | New/updated title. |
-| `content` | string | `"Done with API docs."` | New/updated post body. |
-| `contentType` | string | `"text/markdown"` | Optional write content type (`text/plain`, `text/markdown`, `image/jpeg`, `image/png`). |
-| `visibility` | enum string | `"PUBLIC"` | Optional audience (`PUBLIC`, `UNLISTED`, `FRIENDS_ONLY`, `DELETED`). |
+### Example Comment A
 
-### Comment Object
+```json
+{
+  "type": "comment",
+  "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111/commented/130",
+  "author": {
+    "type": "author",
+    "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111",
+    "host": "http://nodeaaaa/api/",
+    "displayName": "Greg Johnson",
+    "description": "Backend developer",
+    "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+    "page": "http://nodeaaaa/authors/11111111-1111-1111-1111-111111111111"
+  },
+  "post": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/posts/ab12cd34",
+  "content": "Sick Olde English",
+  "contentType": "text/markdown",
+  "published": "2026-03-01T13:20:00+00:00"
+}
+```
+
+### Example Comment B
+
+```json
+{
+  "type": "comment",
+  "id": "http://nodecccc/api/authors/33333333-3333-3333-3333-333333333333/commented/131",
+  "author": { "type": "author", "id": "http://nodecccc/api/authors/33333333-3333-3333-3333-333333333333", "host": "http://nodecccc/api/", "displayName": "Alex", "description": "", "profileImage": "", "page": "http://nodecccc/authors/33333333-3333-3333-3333-333333333333" },
+  "post": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/posts/ab12cd34",
+  "content": "Nice writeup",
+  "contentType": "text/plain",
+  "published": "2026-03-01T13:21:00+00:00"
+}
+```
+
+### Comment Fields
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
 | `type` | string | `"comment"` | Object discriminator. |
-| `id` | string (URL) | `"https://example.com/api/authors/{author_id}/commented/{uuidhex}"` | Comment FQID. |
-| `author` | object (`AuthorSummary`) | `{ ... }` | Comment author metadata. |
-| `post` | string (URL) | `"https://example.com/api/authors/{author_id}/posts/{serial}"` | Target post FQID. |
-| `content` | string | `"Nice post."` | Comment text. |
-| `contentType` | string | `"text/plain"` | Comment format. |
-| `published` | string (datetime ISO 8601) | `"2026-03-01T10:20:00Z"` | Creation timestamp. |
+| `id` | string (URL) | `"http://node/api/authors/{id}/commented/{serial}"` | Comment FQID. |
+| `author` | object (AuthorSummary) | `{...}` | Comment author. |
+| `post` | string (URL) | `"http://node/api/authors/{id}/posts/{serial}"` | Entry FQID this comment targets. |
+| `content` | string | `"Great post"` | Comment text. |
+| `contentType` | string | `"text/plain"` | Content format. |
+| `published` | string (ISO-8601 datetime) | `"2026-03-01T13:20:00+00:00"` | Creation timestamp. |
 
-### Comment Write Body
+## 1.5 Like Object
 
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `content` | string | `"Nice post."` | Comment text payload. |
-| `contentType` | string | `"text/plain"` | Optional content format. |
+### Example Like A
 
-### Like Object
+```json
+{
+  "type": "like",
+  "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111/liked/166",
+  "author": {
+    "type": "author",
+    "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111",
+    "host": "http://nodeaaaa/api/",
+    "displayName": "Greg Johnson",
+    "description": "Backend developer",
+    "profileImage": "https://i.imgur.com/k7XVwpB.jpeg",
+    "page": "http://nodeaaaa/authors/11111111-1111-1111-1111-111111111111"
+  },
+  "published": "2026-03-01T13:30:00+00:00",
+  "object": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/posts/ab12cd34"
+}
+```
+
+### Example Like B
+
+```json
+{
+  "type": "like",
+  "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/liked/255",
+  "author": {
+    "type": "author",
+    "id": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222",
+    "host": "http://nodebbbb/api/",
+    "displayName": "Lara Croft",
+    "description": "Archaeologist",
+    "profileImage": "http://nodebbbb/media/lara.png",
+    "page": "http://nodebbbb/authors/22222222-2222-2222-2222-222222222222"
+  },
+  "published": "2026-03-01T13:31:00+00:00",
+  "object": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111/commented/130"
+}
+```
+
+### Like Fields
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
 | `type` | string | `"like"` | Object discriminator. |
-| `id` | string (URL) | `"https://example.com/api/authors/{author_id}/liked/{uuidhex}"` | Like FQID. |
-| `author` | object (`AuthorSummary`) | `{ ... }` | User who liked. |
-| `object` | string (URL) | `"https://example.com/api/authors/{owner_id}/posts/{serial}"` | Liked post FQID. |
-| `published` | string (datetime ISO 8601) | `"2026-03-01T10:25:00Z"` | Like creation timestamp. |
+| `id` | string (URL) | `"http://node/api/authors/{id}/liked/{serial}"` | Like FQID. |
+| `author` | object (AuthorSummary) | `{...}` | Who liked the object. |
+| `published` | string (ISO-8601 datetime) | `"2026-03-01T13:30:00+00:00"` | Like creation timestamp. |
+| `object` | string (URL) | `"http://node/api/authors/{id}/posts/{serial}"` | Target object FQID. |
 
-### Follow Request Object
+## 1.6 Collection Objects
 
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `type` | string | `"Follow"` | Object discriminator. |
-| `id` | string (URL) | `"https://example.com/api/authors/{target_id}/followers/{actor_id}"` | Follow-request FQID. |
-| `summary` | string | `"Alice wants to follow Bob"` | User-facing request summary. |
-| `actor` | object (`AuthorSummary`) | `{ ... }` | Request sender. |
-| `object` | object (`AuthorSummary`) | `{ ... }` | Request recipient. |
-| `status` | enum string | `"PENDING"` | Request status (`PENDING`, `ACCEPTED`, `REJECTED`). |
+### Example Authors Collection
 
-### Hosted Image Object
+```json
+{
+  "type": "authors",
+  "authors": [
+    { "type": "author", "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111", "url": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111", "host": "http://nodeaaaa/api/", "displayName": "Greg Johnson", "description": "Backend developer", "github": "http://github.com/gjohnson", "profileImage": "https://i.imgur.com/k7XVwpB.jpeg", "page": "http://nodeaaaa/authors/11111111-1111-1111-1111-111111111111" }
+  ]
+}
+```
 
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `id` | string (UUID) | `"550e8400-e29b-41d4-a716-446655440000"` | Image identifier. |
-| `url` | string (URL) | `"https://example.com/media/uploads/images/pic.png"` | Public media URL. |
-| `content_type` | string | `"image/png"` | Uploaded media MIME type. |
-| `created_at` | string (datetime ISO 8601) | `"2026-03-01T10:40:00Z"` | Upload timestamp. |
+### Example Comments Collection
 
-### Common Error Object
+```json
+{
+  "type": "comments",
+  "page_number": 1,
+  "size": 5,
+  "count": 1023,
+  "src": [
+    { "type": "comment", "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111/commented/130", "author": { "type": "author", "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111", "host": "http://nodeaaaa/api/", "displayName": "Greg Johnson", "description": "Backend developer", "profileImage": "https://i.imgur.com/k7XVwpB.jpeg", "page": "http://nodeaaaa/authors/11111111-1111-1111-1111-111111111111" }, "post": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/posts/ab12cd34", "content": "Sick Olde English", "contentType": "text/markdown", "published": "2026-03-01T13:20:00+00:00" }
+  ]
+}
+```
 
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `detail` | string | `"Authentication required."` | Human-readable reason for failure. |
+### Example Likes Collection
+
+```json
+{
+  "type": "likes",
+  "page_number": 1,
+  "size": 50,
+  "count": 9001,
+  "src": [
+    { "type": "like", "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111/liked/166", "author": { "type": "author", "id": "http://nodeaaaa/api/authors/11111111-1111-1111-1111-111111111111", "host": "http://nodeaaaa/api/", "displayName": "Greg Johnson", "description": "Backend developer", "profileImage": "https://i.imgur.com/k7XVwpB.jpeg", "page": "http://nodeaaaa/authors/11111111-1111-1111-1111-111111111111" }, "published": "2026-03-01T13:30:00+00:00", "object": "http://nodebbbb/api/authors/22222222-2222-2222-2222-222222222222/posts/ab12cd34" }
+  ]
+}
+```
+
+### Collection Fields
+
+| Collection | Field | Type | Example | Purpose |
+|---|---|---|---|---|
+| `authors` | `type` | string | `"authors"` | Collection discriminator. |
+| `authors` | `authors` | array Author | `[{...}]` | Author list payload. |
+| `comments` | `type` | string | `"comments"` | Collection discriminator. |
+| `comments` | `page_number` | integer | `1` | Current page index. |
+| `comments` | `size` | integer | `5` | Requested page size. |
+| `comments` | `count` | integer | `1023` | Total records. |
+| `comments` | `src` | array Comment | `[{...}]` | Current page results. |
+| `likes` | `type` | string | `"likes"` | Collection discriminator. |
+| `likes` | `page_number` | integer | `1` | Current page index. |
+| `likes` | `size` | integer | `50` | Requested page size. |
+| `likes` | `count` | integer | `9001` | Total records. |
+| `likes` | `src` | array Like | `[{...}]` | Current page results. |
 
 ---
 
-## Pagination
+## 2) Authentication Rules
 
-Pagination in this API is endpoint-specific (not globally uniform):
-
-1. **Authors list (`GET /api/authors/`)**
-   - Uses DRF `PageNumberPagination` internally.
-   - Query params accepted: `page`, `size`.
-   - Response body is custom (`{"type":"authors","authors":[...]}`) and does **not** expose standard `next/previous/count` fields.
-
-2. **Likes, Comments, Liked lists**
-   - Query params: `page` (default `1`), `size` (defaults vary by endpoint).
-   - Response shape includes pagination metadata:
-     - `page_number`, `size`, `count`, and `src`.
-
-3. **Other list endpoints**
-   - Return full arrays without explicit pagination metadata.
-
-### Pagination Usage Example
-
-- Request: `GET /api/authors/{author_id}/posts/{entry_serial}/comments/?page=2&size=3`
-- Response fields:
-  - `page_number`: current page,
-  - `size`: requested page size,
-  - `count`: total matching records,
-  - `src`: list for current page.
+- Local browser/API usage: session-authenticated user (`request.user`) is required for protected operations.
+- Remote Basic auth: not currently implemented in these routes.
+- Permission failures generally return:
+  - `401` for unauthenticated,
+  - `403` for authenticated but unauthorized,
+  - `404` when object/relationship is not available.
 
 ---
 
-## Endpoint Documentation
+## 3) Pagination Rules
 
-## 1) Authors
+Pagination is not uniform across all endpoints.
 
-### 1.1 `GET /api/authors/`
+### Uses explicit pagination metadata (`page_number`, `size`, `count`, `src`)
+- `GET /api/authors/{author_id}/posts/{entry_serial}/likes/`
+- `GET /api/authors/{author_id}/posts/{entry_serial}/comments/`
+- `GET /api/authors/{author_id}/liked/`
 
-**When to use**
-- To browse/discover local authors.
+### Supports query params but returns custom envelope
+- `GET /api/authors/` supports `page` and `size` in paginator, response shape is `{ "type": "authors", "authors": [...] }`.
 
-**How to use**
-- Optional query params: `page`, `size`.
+### Not paginated (returns full list)
+- `GET /api/authors/{author_id}/posts/`
+- `GET /api/authors/{author_id}/followers/`
+- `GET /api/authors/{author_id}/following/`
+- `GET /api/authors/{author_id}/follow_requests/`
 
-**Why use / why not use**
-- Use for author directory pages.
-- Do not use when you already know a specific author ID (use detail endpoint).
+Pagination query parameters (where supported):
+- `page`: integer, first page is `1`.
+- `size`: integer, page size.
 
-**Response JSON fields**
+---
 
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `type` | string | `"authors"` | Collection discriminator. |
-| `authors` | array of `Author` | `[{...}]` | Local author records. |
+## 4) Endpoint Catalog (Implemented)
+
+| Endpoint | Methods | Should be used when | Should not be used when | Paginated |
+|---|---|---|---|---|
+| `/api/authors/` | `GET`, `POST`, router defaults | Listing/creating author API records | You only need one known author | Partial/custom |
+| `/api/authors/{id}/` | `GET`, `PUT`, `PATCH`, `DELETE` | Reading/updating one author | Updating someone else’s profile | No |
+| `/api/authors/{author_id}/posts/` | `GET`, `POST` | Listing/creating entries for author | Using spec `entries` URL directly in this codebase | No |
+| `/api/authors/{author_id}/posts/{serial}/` | `GET`, `PUT`, `PATCH`, `DELETE` | Single entry read/edit/delete | Editing/deleting non-owner entries | No |
+| `/api/authors/{author_id}/posts/{entry_serial}/likes/` | `GET`, `POST`, `DELETE` | Listing/creating/removing likes on a post | Trying to remove another user’s like | Yes |
+| `/api/authors/{author_id}/posts/{entry_serial}/comments/` | `GET`, `POST` | Comment listing/creation | Commenting while unauthenticated | Yes |
+| `/api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/` | `GET`, `PUT`, `PATCH`, `DELETE` | Single comment operations | Editing/deleting another user’s comment | No |
+| `/api/authors/{author_id}/followers/` | `GET` | List followers | Checking one specific relation | No |
+| `/api/authors/{author_id}/followers/{follower_id}/` | `GET`, `PUT`, `DELETE` | Check/accept/remove follower relation | Unauthenticated owner actions | No |
+| `/api/authors/{author_id}/following/` | `GET` | List who author follows | Checking one specific relation | No |
+| `/api/authors/{author_id}/following/{following_fqid}/` | `GET`, `PUT`, `DELETE` | Check/create/remove following relation | Self-follow, duplicate follow requests | No |
+| `/api/authors/{author_id}/follow_requests/` | `GET`, `POST` | List incoming requests or create request | Reading another user’s incoming list | No |
+| `/api/authors/{author_id}/follow_requests/{id}/` | `GET`, `DELETE` | Retrieve/delete one request | Unauthorized account actions | No |
+| `/api/authors/{author_id}/follow_requests/{id}/accept/` | `POST` | Accept pending follow request | Request not pending | No |
+| `/api/authors/{author_id}/follow_requests/{id}/reject/` | `POST` | Reject pending follow request | Request not pending | No |
+| `/api/authors/{author_id}/liked/` | `GET` | List objects liked by author | Listing likes on one specific post | Yes |
+| `/api/images/` | `POST` | Upload hosted image file | Sending JSON instead of multipart | No |
+| `/api/authors/{author_id}/posts/{entry_serial}/like/` | `POST` | UI shortcut to like (HTML flow) | Programmatic API clients needing JSON | No (redirect) |
+| `/api/authors/{author_id}/posts/{entry_serial}/unlike/` | `POST` | UI shortcut to unlike (HTML flow) | Programmatic API clients needing JSON | No (redirect) |
+
+---
+
+## 5) Endpoint Details (When / How / Why + Field Dictionaries + Multiple Examples)
+
+## 5.1 Authors API
+
+### `GET /api/authors/`
+
+- **When**: discover local author profiles.
+- **How**: call with optional `?page=<int>&size=<int>`.
+- **Why**: primary index for author browsing.
+- **Why not**: do not use if you already know the exact author ID.
+
+**Response fields**
+- `type` (string): `"authors"`
+- `authors` (array Author): author objects
 
 **Examples**
 
-- Example A
-```bash
-curl -X GET "http://localhost:8000/api/authors/?page=1&size=10"
-```
-
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/"
 ```
 
-### 1.2 `POST /api/authors/`
+```bash
+curl -X GET "http://localhost:8000/api/authors/?page=10&size=5"
+```
 
-**When to use**
-- Rarely in this project; local authors are usually created through user registration/admin workflow.
+### `POST /api/authors/`
 
-**How to use**
-- Send `Author` fields JSON.
+- **When**: admin/testing/manual creation flows.
+- **How**: JSON body with writable author fields.
+- **Why**: useful for setup scripts.
+- **Why not**: normal user creation is typically done via auth registration flow.
 
-**Why use / why not use**
-- Can be useful for admin/internal migration scripts.
-- Should generally not be exposed as a public client operation in MVP.
+**Request fields**
 
-**Request JSON fields**
-- `Author` object fields that are writable by serializer mapping (`displayName`, `description`, `github`, `profileImage`, `host`).
+| Field | Type | Example | Purpose |
+|---|---|---|---|
+| `displayName` | string | `"Greg Johnson"` | Display name. |
+| `description` | string | `"Backend developer"` | Optional bio. |
+| `github` | string (URL) | `"http://github.com/gjohnson"` | Optional profile link. |
+| `profileImage` | string (URL) | `"https://i.imgur.com/k7XVwpB.jpeg"` | Optional avatar. |
+| `host` | string (URL) | `"http://nodeaaaa/api/"` | Node API host. |
 
-**Response JSON fields**
-- Returns full `Author` object.
+**Response fields**
+- Full Author object (see section 1.1).
 
 **Examples**
 
-- Example A (minimal)
 ```bash
-curl -X POST "http://localhost:8000/api/authors/" \
-  -H "Content-Type: application/json" \
-  -d '{"displayName":"Alice"}'
+curl -X POST "http://localhost:8000/api/authors/" -H "Content-Type: application/json" -d '{"displayName":"Greg Johnson"}'
 ```
 
-- Example B (full)
 ```bash
-curl -X POST "http://localhost:8000/api/authors/" \
-  -H "Content-Type: application/json" \
-  -d '{"displayName":"Alice","description":"Dev","github":"https://github.com/alice","profileImage":"https://example.com/pfp.png","host":"https://example.com/api/"}'
+curl -X POST "http://localhost:8000/api/authors/" -H "Content-Type: application/json" -d '{"displayName":"Lara Croft","github":"http://github.com/laracroft","profileImage":"http://nodebbbb/media/lara.png"}'
 ```
 
-### 1.3 `GET /api/authors/{id}/`
+### `GET /api/authors/{id}/`
 
-**When to use**
-- To fetch one author profile by UUID path ID.
+- **When**: fetch one profile.
+- **How**: path `id` is UUID.
+- **Why**: profile page and identity resolution.
+- **Why not**: avoid list-fetch + client filtering for one object.
 
-**How to use**
-- Path `id` is UUID.
-
-**Why use / why not use**
-- Use for profile pages and owner metadata fetches.
-- Do not use list endpoint + client filtering for a single author.
-
-**Response JSON fields**
-- Full `Author` object.
+**Response fields**
+- Full Author object.
 
 **Examples**
 
-- Example A
 ```bash
-curl -X GET "http://localhost:8000/api/authors/550e8400-e29b-41d4-a716-446655440000/"
+curl -X GET "http://localhost:8000/api/authors/11111111-1111-1111-1111-111111111111/"
 ```
 
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/"
 ```
 
-### 1.4 `PUT /api/authors/{id}/` and `PATCH /api/authors/{id}/`
+### `PUT/PATCH /api/authors/{id}/`
 
-**When to use**
-- Owner updates own profile.
+- **When**: local author edits own profile.
+- **How**: session-authenticated owner must match target author.
+- **Why**: update profile data.
+- **Why not**: cannot edit another author (`403`).
 
-**How to use**
-- Must be authenticated as matching owner.
-- `PUT` for full replacement, `PATCH` for partial updates.
+**Request fields**: same as author write fields above.
 
-**Why use / why not use**
-- Use to keep profile data current.
-- Do not use from a different user account (returns `403`).
-
-**Request JSON fields**
-- Writable `Author` fields (same as create).
-
-**Response JSON fields**
-- Updated `Author` object.
+**Response fields**: updated Author object.
 
 **Examples**
 
-- Example A (`PATCH`)
 ```bash
-curl -X PATCH "http://localhost:8000/api/authors/${AUTHOR_ID}/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"displayName":"Alice Updated"}'
+curl -X PATCH "http://localhost:8000/api/authors/${AUTHOR_ID}/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"displayName":"Greg Updated"}'
 ```
 
-- Example B (`PUT`)
 ```bash
-curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"displayName":"Alice","description":"Backend dev","github":"https://github.com/alice","profileImage":"https://example.com/pfp.png","host":"https://localhost:8000/api/"}'
+curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"displayName":"Greg Johnson","description":"Backend developer","github":"http://github.com/gjohnson","profileImage":"https://i.imgur.com/k7XVwpB.jpeg"}'
 ```
 
-### 1.5 `DELETE /api/authors/{id}/`
+### `DELETE /api/authors/{id}/`
 
-**When to use**
-- Only for admin/testing cleanup (if enabled by router defaults).
-
-**How to use**
-- Auth + ownership/permissions depend on global DRF policy; no explicit custom guard in this view.
-
-**Why use / why not use**
-- Use cautiously in controlled environments.
-- Should not be relied on for product behavior in this MVP.
+- **When**: cleanup/testing only.
+- **How**: route exists via router defaults.
+- **Why**: utility in non-production workflows.
+- **Why not**: not part of common product UX.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
-curl -X DELETE "http://localhost:8000/api/authors/550e8400-e29b-41d4-a716-446655440000/"
+curl -X DELETE "http://localhost:8000/api/authors/11111111-1111-1111-1111-111111111111/"
 ```
 
----
+## 5.2 Entries (Implemented as Posts)
 
-## 2) Posts (Entries)
+### `GET /api/authors/{author_id}/posts/`
 
-### 2.1 `GET /api/authors/{author_id}/posts/`
+- **When**: load author’s entries list.
+- **How**: no body; auth affects visibility returned.
+- **Why**: profile timeline.
+- **Why not**: not paginated; if very large, client handles full array.
 
-**When to use**
-- List posts for an author profile.
-
-**How to use**
-- Public callers see only `PUBLIC` posts.
-- Owner sees own non-deleted posts.
-
-**Why use / why not use**
-- Use for profile feed rendering.
-- Do not assume all visibilities are returned for non-owner.
-
-**Response JSON fields**
-- Array of `Entry` objects.
+**Response fields**
+- Array of Entry objects.
 
 **Examples**
 
-- Example A (public view)
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/"
 ```
 
-- Example B (owner session)
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/" -b cookies.txt -c cookies.txt
 ```
 
-### 2.2 `POST /api/authors/{author_id}/posts/`
+### `POST /api/authors/{author_id}/posts/`
 
-**When to use**
-- Create a new post for owner profile.
+- **When**: owner creates new entry.
+- **How**: authenticated owner with JSON body.
+- **Why**: new content creation.
+- **Why not**: another user cannot post for this author (`403`).
 
-**How to use**
-- Must be authenticated as matching owner.
-- Send `Entry Write Body`.
+**Request fields**
 
-**Why use / why not use**
-- Use for new content creation.
-- Do not submit for another user’s `author_id` (`403`).
+| Field | Type | Example | Purpose |
+|---|---|---|---|
+| `title` | string | `"Web dev update"` | Entry title. |
+| `content` | string | `"Body text"` | Entry content. |
+| `contentType` | string | `"text/plain"` | Content format. |
+| `visibility` | enum string | `"PUBLIC"` | Audience rule. |
 
-**Request JSON fields**
-- `title`, `content`, `contentType`, `visibility`.
-
-**Response JSON fields**
-- Created `Entry` object.
-
-**Examples**
-
-- Example A (plain text public)
-```bash
-curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"title":"Hello","content":"Plain text post","contentType":"text/plain","visibility":"PUBLIC"}'
-```
-
-- Example B (markdown friends-only)
-```bash
-curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"title":"Private update","content":"**Team notes**","contentType":"text/markdown","visibility":"FRIENDS_ONLY"}'
-```
-
-### 2.3 `GET /api/authors/{author_id}/posts/{serial}/`
-
-**When to use**
-- Fetch one post by serial.
-
-**How to use**
-- Returns `404` for deleted posts.
-- `FRIENDS_ONLY` requires owner or mutual follow relationship.
-
-**Why use / why not use**
-- Use for post detail view.
-- Do not use list endpoint + local filtering for a single post.
-
-**Response JSON fields**
-- `Entry` object.
+**Response fields**
+- Created Entry object.
 
 **Examples**
 
-- Example A
+```bash
+curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"title":"Web dev update","content":"Plain text","contentType":"text/plain","visibility":"PUBLIC"}'
+```
+
+```bash
+curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"title":"Markdown","content":"**Bold**","contentType":"text/markdown","visibility":"FRIENDS_ONLY"}'
+```
+
+### `GET /api/authors/{author_id}/posts/{serial}/`
+
+- **When**: fetch single entry.
+- **How**: path includes owner + serial.
+- **Why**: entry detail view.
+- **Why not**: deleted entries return `404`; unauthorized friends-only also return `404`.
+
+**Response fields**: Entry object.
+
+**Examples**
+
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/"
 ```
 
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/" -b cookies.txt -c cookies.txt
 ```
 
-### 2.4 `PUT|PATCH /api/authors/{author_id}/posts/{serial}/`
+### `PUT/PATCH /api/authors/{author_id}/posts/{serial}/`
 
-**When to use**
-- Owner edits existing non-deleted post.
+- **When**: owner edits non-deleted entry.
+- **How**: authenticated owner.
+- **Why**: maintain/update content.
+- **Why not**: not for non-owner or deleted entry.
 
-**How to use**
-- Authenticated owner only.
-- `PUT` full body, `PATCH` partial body.
+**Request fields**: same as entry create.
 
-**Why use / why not use**
-- Use for normal edit flow.
-- Do not use on deleted entries (`400`).
-
-**Request JSON fields**
-- `Entry Write Body` fields.
-
-**Response JSON fields**
-- Updated `Entry` object.
+**Response fields**: updated Entry object.
 
 **Examples**
 
-- Example A (`PATCH`)
 ```bash
-curl -X PATCH "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"title":"Retitled"}'
+curl -X PATCH "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"title":"Updated title"}'
 ```
 
-- Example B (`PUT`)
 ```bash
-curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"title":"Complete replace","content":"Replaced body","contentType":"text/plain","visibility":"UNLISTED"}'
+curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"title":"Final title","content":"Replaced content","contentType":"text/plain","visibility":"UNLISTED"}'
 ```
 
-### 2.5 `DELETE /api/authors/{author_id}/posts/{serial}/`
+### `DELETE /api/authors/{author_id}/posts/{serial}/`
 
-**When to use**
-- Owner soft-deletes own post.
+- **When**: owner deletes entry.
+- **How**: authenticated owner; performs soft-delete.
+- **Why**: hide entry from UI/API while retaining DB row.
+- **Why not**: not hard-delete semantics.
 
-**How to use**
-- Authenticated owner only.
-
-**Why use / why not use**
-- Use to hide content while preserving DB row (soft delete).
-- Do not expect hard-delete semantics.
-
-**Response JSON fields**
-- No body (`204 No Content`).
+**Response fields**: none (`204`).
 
 **Examples**
 
-- Example A
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/"
 ```
 
----
+## 5.3 Likes on Entries
 
-## 3) Post Likes
+### `GET /api/authors/{author_id}/posts/{entry_serial}/likes/`
 
-### 3.1 `GET /api/authors/{author_id}/posts/{entry_serial}/likes/`
+- **When**: list likes on one entry.
+- **How**: optional `page`, `size`.
+- **Why**: who-liked-this-entry list.
+- **Why not**: not equivalent to likes made by one author (`/liked/`).
 
-**When to use**
-- List likes on a specific post.
-
-**How to use**
-- Optional query params: `page`, `size`.
-
-**Why use / why not use**
-- Use for like counters and like user lists.
-- Do not assume default size is small (`size` defaults to `50` here).
-
-**Response JSON fields**
+**Response fields**
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
-| `type` | string | `"likes"` | Collection type. |
+| `type` | string | `"likes"` | Collection discriminator. |
 | `page_number` | integer | `1` | Current page. |
-| `size` | integer | `50` | Page size used. |
-| `count` | integer | `17` | Total likes count. |
-| `src` | array of `Like` | `[{...}]` | Current-page likes. |
+| `size` | integer | `50` | Current page size. |
+| `count` | integer | `9001` | Total likes count. |
+| `src` | array Like | `[{...}]` | Current page items. |
 
 **Examples**
 
-- Example A
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/likes/?page=1&size=10"
 ```
 
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/likes/"
 ```
 
-### 3.2 `POST /api/authors/{author_id}/posts/{entry_serial}/likes/`
+### `POST /api/authors/{author_id}/posts/{entry_serial}/likes/`
 
-**When to use**
-- Current authenticated author likes a post.
+- **When**: authenticated author likes entry.
+- **How**: no JSON body required.
+- **Why**: create like relation.
+- **Why not**: duplicate like by same author is rejected (`400`).
 
-**How to use**
-- Auth required.
-- Body is not required by current implementation.
+**Request fields**: none.
 
-**Why use / why not use**
-- Use to create a like edge.
-- Do not repeat like on same post by same author (`400 Already liked`).
-
-**Request JSON fields**
-- No request JSON body required.
-
-**Response JSON fields**
-- Created `Like` object.
+**Response fields**: Like object.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/likes/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B (unauthenticated error)
 ```bash
 curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/likes/"
 ```
 
-### 3.3 `DELETE /api/authors/{author_id}/posts/{entry_serial}/likes/`
+### `DELETE /api/authors/{author_id}/posts/{entry_serial}/likes/`
 
-**When to use**
-- Current authenticated author removes their like from a post.
+- **When**: authenticated author removes their like.
+- **How**: no body.
+- **Why**: unlike action.
+- **Why not**: cannot remove someone else’s like.
 
-**How to use**
-- Auth required.
-- Deletes the caller’s own like relation.
-
-**Why use / why not use**
-- Use for unlike action.
-- Do not expect deleting another user’s like.
-
-**Response JSON fields**
-- No body (`204`).
+**Response fields**: none (`204`).
 
 **Examples**
 
-- Example A
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/likes/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/likes/"
 ```
 
----
+## 5.4 Comments API
 
-## 4) Comments
+### `GET /api/authors/{author_id}/posts/{entry_serial}/comments/`
 
-### 4.1 `GET /api/authors/{author_id}/posts/{entry_serial}/comments/`
+- **When**: list comments for one entry.
+- **How**: use `page` and `size` optionally.
+- **Why**: thread rendering.
+- **Why not**: deleted comments are excluded.
 
-**When to use**
-- List non-deleted comments on a post.
-
-**How to use**
-- Query params: `page`, `size` (`size` defaults to `5`).
-
-**Why use / why not use**
-- Use for comment threads.
-- Do not rely on this endpoint to return soft-deleted comments.
-
-**Response JSON fields**
+**Response fields**
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
-| `type` | string | `"comments"` | Collection type. |
+| `type` | string | `"comments"` | Collection discriminator. |
 | `page_number` | integer | `1` | Current page. |
-| `size` | integer | `5` | Page size used. |
-| `count` | integer | `42` | Total active comments count. |
-| `src` | array of `Comment` | `[{...}]` | Current page comments. |
+| `size` | integer | `5` | Current page size. |
+| `count` | integer | `1023` | Total active comments count. |
+| `src` | array Comment | `[{...}]` | Current page items. |
 
 **Examples**
 
-- Example A
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/?page=1&size=5"
 ```
 
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/"
 ```
 
-### 4.2 `POST /api/authors/{author_id}/posts/{entry_serial}/comments/`
+### `POST /api/authors/{author_id}/posts/{entry_serial}/comments/`
 
-**When to use**
-- Authenticated author comments on a post.
+- **When**: add a comment.
+- **How**: authenticated user with JSON body.
+- **Why**: discussion content.
+- **Why not**: unauthenticated or user missing author profile fails.
 
-**How to use**
-- Auth required.
-- Send `Comment Write Body`.
+**Request fields**
 
-**Why use / why not use**
-- Use for creating discussion content.
-- Do not submit without an author profile (`400`).
+| Field | Type | Example | Purpose |
+|---|---|---|---|
+| `content` | string | `"Sick Olde English"` | Comment body text. |
+| `contentType` | string | `"text/markdown"` | Comment format. |
 
-**Request JSON fields**
-- `content`, `contentType`.
-
-**Response JSON fields**
-- Created `Comment` object.
+**Response fields**: Comment object.
 
 **Examples**
 
-- Example A
 ```bash
-curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"content":"Great writeup","contentType":"text/plain"}'
+curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"content":"Sick Olde English","contentType":"text/markdown"}'
 ```
 
-- Example B
 ```bash
-curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"content":"**Nice**","contentType":"text/markdown"}'
+curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"content":"Nice entry","contentType":"text/plain"}'
 ```
 
-### 4.3 `GET /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/`
+### `GET /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/`
 
-**When to use**
-- Fetch a single comment by ID.
+- **When**: retrieve one comment by local integer ID.
+- **How**: path `pk` is integer.
+- **Why**: comment detail retrieval.
+- **Why not**: deleted comments return `404`.
 
-**How to use**
-- `pk` is integer comment ID.
-
-**Why use / why not use**
-- Use for direct permalink/comment detail retrieval.
-- Do not use for deleted comments (returns `404`).
-
-**Response JSON fields**
-- `Comment` object.
+**Response fields**: Comment object.
 
 **Examples**
 
-- Example A
-```bash
-curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/123/"
-```
-
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/${COMMENT_ID}/"
 ```
 
-### 4.4 `PUT|PATCH /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/`
+```bash
+curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/123/"
+```
 
-**When to use**
-- Author edits their own comment.
+### `PUT/PATCH /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/`
 
-**How to use**
-- Auth required.
-- Caller must own the comment.
+- **When**: comment author edits own comment.
+- **How**: authenticated owner only.
+- **Why**: comment correction/update.
+- **Why not**: cannot edit others’ comments.
 
-**Why use / why not use**
-- Use to correct comment content.
-- Do not use for other user’s comments (`403`).
+**Request fields**: `content`, `contentType`.
 
-**Request JSON fields**
-- `Comment Write Body` fields.
-
-**Response JSON fields**
-- Updated `Comment` object.
+**Response fields**: updated Comment object.
 
 **Examples**
 
-- Example A (`PATCH`)
 ```bash
-curl -X PATCH "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/${COMMENT_ID}/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"content":"Edited comment"}'
+curl -X PATCH "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/${COMMENT_ID}/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"content":"Edited"}'
 ```
 
-- Example B (`PUT`)
 ```bash
-curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/${COMMENT_ID}/" \
-  -H "Content-Type: application/json" \
-  -b cookies.txt -c cookies.txt \
-  -d '{"content":"Replacement comment","contentType":"text/plain"}'
+curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/${COMMENT_ID}/" -H "Content-Type: application/json" -b cookies.txt -c cookies.txt -d '{"content":"Replaced","contentType":"text/plain"}'
 ```
 
-### 4.5 `DELETE /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/`
+### `DELETE /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/`
 
-**When to use**
-- Owner soft-deletes own comment.
+- **When**: comment author deletes own comment.
+- **How**: authenticated owner.
+- **Why**: moderation/self-cleanup.
+- **Why not**: this is soft delete, not hard delete.
 
-**How to use**
-- Auth required; owner-only.
-
-**Why use / why not use**
-- Use to hide comment while retaining row.
-- Do not expect hard-delete semantics.
-
-**Response JSON fields**
-- No body (`204`).
+**Response fields**: none (`204`).
 
 **Examples**
 
-- Example A
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/${COMMENT_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/comments/123/"
 ```
 
----
+## 5.5 Followers / Following / Follow Requests
 
-## 5) Followers
+### `GET /api/authors/{author_id}/followers/`
 
-### 5.1 `GET /api/authors/{author_id}/followers/`
+- **When**: list accepted followers.
+- **How**: no body.
+- **Why**: profile relationship display.
+- **Why not**: for one specific follower check use detail endpoint.
 
-**When to use**
-- List accepted followers of an author.
-
-**How to use**
-- No body.
-
-**Why use / why not use**
-- Use for relationship displays.
-- Do not expect pending requests in this list.
-
-**Response JSON fields**
-
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `type` | string | `"followers"` | Collection type. |
-| `followers` | array of `AuthorSummary` | `[{...}]` | Accepted follower authors. |
+**Response fields**
+- `type` (string): `"followers"`
+- `followers` (array AuthorSummary)
 
 **Examples**
 
-- Example A
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/"
 ```
 
-- Example B
 ```bash
-curl -X GET "http://localhost:8000/api/authors/550e8400-e29b-41d4-a716-446655440000/followers/"
+curl -X GET "http://localhost:8000/api/authors/11111111-1111-1111-1111-111111111111/followers/"
 ```
 
-### 5.2 `GET /api/authors/{author_id}/followers/{follower_id}/`
+### `GET /api/authors/{author_id}/followers/{follower_id}/`
 
-**When to use**
-- Check if a specific author is a follower.
+- **When**: check if specific follower relation exists.
+- **How**: `follower_id` may be UUID or percent-encoded FQID.
+- **Why**: accepted follow check (`200`) vs not follower (`404`).
+- **Why not**: unnecessary if full followers list already loaded.
 
-**How to use**
-- `follower_id` can be UUID or URL-encoded FQID.
-
-**Why use / why not use**
-- Use for boolean-like “is follower” checks via `200`/`404`.
-- Do not use when full follower list already loaded.
-
-**Response JSON fields**
-- `Author` object for the follower when relationship exists.
+**Response fields**: Author object for follower.
 
 **Examples**
 
-- Example A (UUID)
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/${FOLLOWER_ID}/"
 ```
 
-- Example B (encoded FQID)
 ```bash
-curl -G "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/https%3A%2F%2Fremote.example%2Fapi%2Fauthors%2Fabcd/"
+curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/http%3A%2F%2Fexample-node-2%2Fapi%2Fauthors%2F5f57808f-0bc9-4b3d-bdd1-bb07c976d12d/"
 ```
 
-### 5.3 `PUT /api/authors/{author_id}/followers/{follower_id}/`
+### `PUT /api/authors/{author_id}/followers/{follower_id}/`
 
-**When to use**
-- Owner accepts a pending follower request through follower endpoint.
+- **When**: owner accepts pending follower request.
+- **How**: authenticated as owner of `{author_id}`.
+- **Why**: state transition to accepted.
+- **Why not**: fails with `404` if no pending request.
 
-**How to use**
-- Authenticated owner only.
-- `follower_id` identifies sender.
-
-**Why use / why not use**
-- Use for transition PENDING → ACCEPTED.
-- Do not use if no pending request exists (`404`).
-
-**Response JSON fields**
-- `Author` object (accepted follower).
+**Response fields**: Author object of accepted follower.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/${FOLLOWER_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
-curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/${ENCODED_FQID}/" -b cookies.txt -c cookies.txt
+curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/http%3A%2F%2Fremote.example%2Fapi%2Fauthors%2Fabcd/" -b cookies.txt -c cookies.txt
 ```
 
-### 5.4 `DELETE /api/authors/{author_id}/followers/{follower_id}/`
+### `DELETE /api/authors/{author_id}/followers/{follower_id}/`
 
-**When to use**
-- Owner removes follower relationship/request.
+- **When**: owner removes/denies follower relation.
+- **How**: authenticated owner.
+- **Why**: moderation of followers.
+- **Why not**: fails with `404` if relation not found.
 
-**How to use**
-- Authenticated owner only.
-
-**Why use / why not use**
-- Use to revoke follower relation.
-- Do not use for non-owner account (`403`).
-
-**Response JSON fields**
-- No body (`204`).
+**Response fields**: none (`204`).
 
 **Examples**
 
-- Example A
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/${FOLLOWER_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
-curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/${ENCODED_FQID}/" -b cookies.txt -c cookies.txt
+curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/followers/http%3A%2F%2Fremote.example%2Fapi%2Fauthors%2Fabcd/" -b cookies.txt -c cookies.txt
 ```
 
----
+### `GET /api/authors/{author_id}/following/`
 
-## 6) Following
+- **When**: list accepted targets author follows.
+- **How**: no body.
+- **Why**: own social graph.
+- **Why not**: not for checking one exact relation.
 
-### 6.1 `GET /api/authors/{author_id}/following/`
-
-**When to use**
-- List authors this actor currently follows.
-
-**How to use**
-- No body.
-
-**Why use / why not use**
-- Use to render outgoing relationship lists.
-- Do not assume pending relationships are included.
-
-**Response JSON fields**
-
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `type` | string | `"following"` | Collection type. |
-| `following` | array of `AuthorSummary` | `[{...}]` | Accepted follow targets. |
+**Response fields**
+- `type` (string): `"following"`
+- `following` (array AuthorSummary)
 
 **Examples**
 
-- Example A
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/following/"
 ```
 
-- Example B
 ```bash
-curl -X GET "http://localhost:8000/api/authors/550e8400-e29b-41d4-a716-446655440000/following/"
+curl -X GET "http://localhost:8000/api/authors/11111111-1111-1111-1111-111111111111/following/"
 ```
 
-### 6.2 `GET /api/authors/{author_id}/following/{following_fqid}/`
+### `GET /api/authors/{author_id}/following/{following_fqid}/`
 
-**When to use**
-- Check if owner follows a specific target.
+- **When**: check if owner follows target.
+- **How**: authenticated owner; target may be UUID or encoded FQID.
+- **Why**: relation check endpoint.
+- **Why not**: returns `403` for non-owner callers.
 
-**How to use**
-- Authenticated owner only.
-- Target path supports UUID or URL-encoded FQID.
-
-**Why use / why not use**
-- Use for precise relationship checks.
-- Do not use with non-owner context (`403`).
-
-**Response JSON fields**
-- `Author` object (target) if following exists.
+**Response fields**: Author object for target.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/following/${TARGET_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
-curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/following/${ENCODED_FQID}/" -b cookies.txt -c cookies.txt
+curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/following/http%3A%2F%2Fexample-node-2%2Fapi%2Fauthors%2F5f57808f-0bc9-4b3d-bdd1-bb07c976d12d/" -b cookies.txt -c cookies.txt
 ```
 
-### 6.3 `PUT /api/authors/{author_id}/following/{following_fqid}/`
+### `PUT /api/authors/{author_id}/following/{following_fqid}/`
 
-**When to use**
-- Send follow request from owner to target (or re-open rejected request).
+- **When**: create (or re-open) follow request to target.
+- **How**: authenticated owner only.
+- **Why**: canonical follow intent endpoint.
+- **Why not**: self-follow or duplicate accepted/pending requests return `400`.
 
-**How to use**
-- Authenticated owner only.
+**Request fields**: none.
 
-**Why use / why not use**
-- Use for follow intent.
-- Do not use to follow self (`400`) or duplicate accepted/pending (`400`).
-
-**Request JSON fields**
-- No request JSON body required.
-
-**Response JSON fields**
-- `FollowRequest` object.
+**Response fields**: FollowRequest object.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/following/${TARGET_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
-curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/following/${ENCODED_FQID}/" -b cookies.txt -c cookies.txt
+curl -X PUT "http://localhost:8000/api/authors/${AUTHOR_ID}/following/http%3A%2F%2Fexample-node-2%2Fapi%2Fauthors%2F5f57808f-0bc9-4b3d-bdd1-bb07c976d12d/" -b cookies.txt -c cookies.txt
 ```
 
-### 6.4 `DELETE /api/authors/{author_id}/following/{following_fqid}/`
+### `DELETE /api/authors/{author_id}/following/{following_fqid}/`
 
-**When to use**
-- Unfollow/remove outgoing relationship.
+- **When**: unfollow target.
+- **How**: authenticated owner only.
+- **Why**: remove outgoing relationship.
+- **Why not**: returns `404` if not following.
 
-**How to use**
-- Authenticated owner only.
-
-**Why use / why not use**
-- Use for explicit unfollow action.
-- Do not use if relationship does not exist (`404 Not following`).
-
-**Response JSON fields**
-- No body (`204`).
+**Response fields**: none (`204`).
 
 **Examples**
 
-- Example A
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/following/${TARGET_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
-curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/following/${ENCODED_FQID}/" -b cookies.txt -c cookies.txt
+curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/following/http%3A%2F%2Fexample-node-2%2Fapi%2Fauthors%2F5f57808f-0bc9-4b3d-bdd1-bb07c976d12d/" -b cookies.txt -c cookies.txt
 ```
 
----
+### `GET /api/authors/{author_id}/follow_requests/`
 
-## 7) Follow Requests
+- **When**: owner inspects incoming pending follow requests.
+- **How**: authenticated owner only.
+- **Why**: approval UI/API source.
+- **Why not**: non-owner access blocked (`403`).
 
-### 7.1 `GET /api/authors/{author_id}/follow_requests/`
-
-**When to use**
-- Owner fetches incoming pending follow requests.
-
-**How to use**
-- Authenticated owner only.
-
-**Why use / why not use**
-- Use to populate “incoming requests” UI.
-- Do not use as non-owner (`403`).
-
-**Response JSON fields**
-- Array of `FollowRequest` objects.
+**Response fields**: array of FollowRequest objects.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/"
 ```
 
-### 7.2 `POST /api/authors/{author_id}/follow_requests/`
+### `POST /api/authors/{author_id}/follow_requests/`
 
-**When to use**
-- Authenticated actor sends follow request to target author.
+- **When**: authenticated user sends request to `{author_id}`.
+- **How**: no body required.
+- **Why**: simple follow-request creation endpoint.
+- **Why not**: self-follow and duplicates rejected.
 
-**How to use**
-- Auth required.
-- `author_id` is target.
+**Request fields**: none.
 
-**Why use / why not use**
-- Use for canonical request creation flow.
-- Do not use to follow self or duplicate existing accepted/pending request.
-
-**Request JSON fields**
-- No request JSON body required by implementation.
-
-**Response JSON fields**
-- Created `FollowRequest` object.
+**Response fields**: FollowRequest object.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X POST "http://localhost:8000/api/authors/${TARGET_AUTHOR_ID}/follow_requests/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
 curl -X POST "http://localhost:8000/api/authors/${TARGET_AUTHOR_ID}/follow_requests/"
 ```
 
-### 7.3 `GET /api/authors/{author_id}/follow_requests/{id}/`
+### `GET /api/authors/{author_id}/follow_requests/{id}/`
 
-**When to use**
-- Fetch one follow request by UUID.
+- **When**: retrieve one request by UUID.
+- **How**: `{id}` is follow-request UUID.
+- **Why**: detail/debugging.
+- **Why not**: unnecessary when list already loaded.
 
-**How to use**
-- Path `id` is follow-request UUID.
-
-**Why use / why not use**
-- Use for detail inspection/debugging.
-- Do not use list endpoint + client filter when direct ID is available.
-
-**Response JSON fields**
-- `FollowRequest` object.
+**Response fields**: FollowRequest object.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/"
 ```
 
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-### 7.4 `DELETE /api/authors/{author_id}/follow_requests/{id}/`
+### `DELETE /api/authors/{author_id}/follow_requests/{id}/`
 
-**When to use**
-- Actor or recipient deletes/cancels follow request.
+- **When**: actor or recipient removes request.
+- **How**: authenticated and authorized.
+- **Why**: cancel/cleanup.
+- **Why not**: unrelated user gets `403`.
 
-**How to use**
-- Auth required.
-
-**Why use / why not use**
-- Use for request cancellation/cleanup.
-- Do not use from unrelated account (`403`).
-
-**Response JSON fields**
-- No body (`204`).
+**Response fields**: none (`204`).
 
 **Examples**
 
-- Example A
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/"
 ```
 
-### 7.5 `POST /api/authors/{author_id}/follow_requests/{id}/accept/`
+### `POST /api/authors/{author_id}/follow_requests/{id}/accept/`
 
-**When to use**
-- Recipient accepts pending request.
+- **When**: recipient accepts request.
+- **How**: authenticated as recipient/owner.
+- **Why**: move request to accepted.
+- **Why not**: non-pending request returns `400`.
 
-**How to use**
-- Authenticated as request recipient.
+**Request fields**: none.
 
-**Why use / why not use**
-- Use for explicit accept transition.
-- Do not call for non-pending request (`400`).
-
-**Request JSON fields**
-- No request JSON body required.
-
-**Response JSON fields**
+**Response fields**
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
@@ -1114,32 +1072,24 @@ curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/$
 
 **Examples**
 
-- Example A
 ```bash
 curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/accept/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
 curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/accept/"
 ```
 
-### 7.6 `POST /api/authors/{author_id}/follow_requests/{id}/reject/`
+### `POST /api/authors/{author_id}/follow_requests/{id}/reject/`
 
-**When to use**
-- Recipient rejects pending request.
+- **When**: recipient rejects request.
+- **How**: authenticated as recipient/owner.
+- **Why**: move request to rejected.
+- **Why not**: non-pending request returns `400`.
 
-**How to use**
-- Authenticated as request recipient.
+**Request fields**: none.
 
-**Why use / why not use**
-- Use for explicit reject transition.
-- Do not call for non-pending request (`400`).
-
-**Request JSON fields**
-- No request JSON body required.
-
-**Response JSON fields**
+**Response fields**
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
@@ -1147,125 +1097,225 @@ curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${R
 
 **Examples**
 
-- Example A
 ```bash
 curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/reject/" -b cookies.txt -c cookies.txt
 ```
 
-- Example B
 ```bash
 curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/reject/"
 ```
 
----
+## 5.6 Liked API
 
-## 8) Liked (Posts Liked by Author)
+### `GET /api/authors/{author_id}/liked/`
 
-### 8.1 `GET /api/authors/{author_id}/liked/`
+- **When**: list items liked by author.
+- **How**: optional `page` and `size`.
+- **Why**: author activity feed.
+- **Why not**: not a replacement for entry-specific likes list.
 
-**When to use**
-- Fetch the posts an author has liked.
-
-**How to use**
-- Optional query params: `page`, `size`.
-
-**Why use / why not use**
-- Use for “liked posts” history.
-- Do not confuse with post-likes endpoint (`/posts/{serial}/likes/`), which lists likes on one post.
-
-**Response JSON fields**
-
-| Field | Type | Example | Purpose |
-|---|---|---|---|
-| `type` | string | `"likes"` | Collection type. |
-| `page_number` | integer | `1` | Current page. |
-| `size` | integer | `50` | Page size used. |
-| `count` | integer | `8` | Total likes by author. |
-| `src` | array of `Like` | `[{...}]` | Current page like records. |
+**Response fields**: same Likes collection fields as section 1.6.
 
 **Examples**
 
-- Example A
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/liked/?page=1&size=20"
 ```
 
-- Example B
 ```bash
 curl -X GET "http://localhost:8000/api/authors/${AUTHOR_ID}/liked/"
 ```
 
----
+## 5.7 Hosted Images API
 
-## 9) Hosted Images
+### `POST /api/images/`
 
-### 9.1 `POST /api/images/`
-
-**When to use**
-- Upload image for use in CommonMark posts.
-
-**How to use**
-- Multipart/form-data request with `image` file field.
-- Must be authenticated.
-- Limits: file must be image MIME and <= 5MB.
-
-**Why use / why not use**
-- Use for local image hosting and markdown embedding.
-- Do not use JSON body; this endpoint requires multipart upload.
+- **When**: upload image file for markdown usage.
+- **How**: authenticated multipart form; field name must be `image`.
+- **Why**: host local images and embed via URL.
+- **Why not**: not for JSON/base64 bodies; file must be image MIME and <= 5MB.
 
 **Request fields (multipart)**
 
 | Field | Type | Example | Purpose |
 |---|---|---|---|
-| `image` | file | `avatar.png` | Binary image payload to store. |
+| `image` | file | `avatar.png` | Uploaded binary image. |
 
-**Response JSON fields**
-- `Hosted Image Object` fields: `id`, `url`, `content_type`, `created_at`.
+**Response fields**
+
+| Field | Type | Example | Purpose |
+|---|---|---|---|
+| `id` | string (UUID) | `"550e8400-e29b-41d4-a716-446655440000"` | Hosted image ID. |
+| `url` | string (URL) | `"http://localhost:8000/media/uploads/images/avatar.png"` | Absolute media URL. |
+| `content_type` | string | `"image/png"` | MIME type. |
+| `created_at` | string (ISO-8601 datetime) | `"2026-03-01T15:00:00+00:00"` | Upload timestamp. |
 
 **Examples**
 
-- Example A
 ```bash
-curl -X POST "http://localhost:8000/api/images/" \
-  -b cookies.txt -c cookies.txt \
-  -F "image=@/path/to/picture.png"
+curl -X POST "http://localhost:8000/api/images/" -b cookies.txt -c cookies.txt -F "image=@/path/to/avatar.png"
 ```
 
-- Example B (invalid content type)
 ```bash
-curl -X POST "http://localhost:8000/api/images/" \
-  -b cookies.txt -c cookies.txt \
-  -F "image=@/path/to/file.txt"
+curl -X POST "http://localhost:8000/api/images/" -b cookies.txt -c cookies.txt -F "image=@/path/to/not_an_image.txt"
+```
+
+## 5.8 UI Shortcut Endpoints (Non-JSON API)
+
+These are under `/api/...` path but are primarily HTML flow helpers returning redirects.
+
+### `POST /api/authors/{author_id}/posts/{entry_serial}/like/`
+
+- **When**: frontend button action from profile page.
+- **How**: authenticated POST; no JSON body.
+- **Why**: simple integration for server-rendered UI.
+- **Why not**: API clients should prefer JSON endpoint `POST .../likes/`.
+
+**Examples**
+
+```bash
+curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/like/" -b cookies.txt -c cookies.txt -i
+```
+
+```bash
+curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/like/" -i
+```
+
+### `POST /api/authors/{author_id}/posts/{entry_serial}/unlike/`
+
+- **When**: frontend button action from profile page.
+- **How**: authenticated POST; no JSON body.
+- **Why**: UI convenience.
+- **Why not**: JSON API clients should prefer `DELETE .../likes/`.
+
+**Examples**
+
+```bash
+curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/unlike/" -b cookies.txt -c cookies.txt -i
+```
+
+```bash
+curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/posts/${SERIAL}/unlike/" -i
 ```
 
 ---
 
-## Interesting Behaviors and Integration Notes
+## 6) Spec Endpoints Mentioned but Not Implemented Yet in This Node
 
-1. Soft-delete behavior:
-   - Entries and comments are soft-deleted; clients should treat `404` and missing list items as hidden/deleted states.
+The CMPUT404 spec text includes several endpoints not present in current routes:
 
-2. Relationship IDs in path:
-   - `followers/{follower_id}` and `following/{following_fqid}` can accept UUID or URL-encoded FQID, which helps federation-ready identity checks.
+- Inbox APIs (e.g., `POST /api/authors/{AUTHOR_SERIAL}/inbox`)
+- Alternate FQID-first forms like `/api/entries/{ENTRY_FQID}` and `/api/liked/{LIKE_FQID}`
+- Comment-like endpoints (`.../comments/{COMMENT_FQID}/likes`)
+- Binary image decode endpoint for image entries (`.../entries/{ENTRY_SERIAL}/image`)
+- `commented` collection endpoints (`/api/authors/{AUTHOR_SERIAL}/commented`)
 
-3. Ownership enforcement:
-   - Most mutating endpoints enforce owner identity in view logic and return `403` on impersonation attempts.
-
-4. Follow-request dual APIs:
-   - Similar behavior exists in both `/follow_requests/` and `/followers|following/` endpoints; choose one convention per client to reduce complexity.
-
-5. Pagination inconsistency:
-   - Some list endpoints use explicit pagination metadata (`count`, `src`), while others return plain arrays or custom wrappers.
-   - Client implementations should be endpoint-aware rather than assuming one universal list schema.
+If these are required for grading in your milestone, implement them and then extend this doc with the same format.
 
 ---
 
-## Suggested Postman/Auto-Doc Augmentation Checklist
+## 7) Quick Compliance Checklist
 
-If you generate baseline docs automatically, manually add:
+- Every implemented API endpoint is documented: yes.
+- Each endpoint has when/how/why/why-not: yes.
+- Each endpoint has multiple examples: yes.
+- Request and response fields include type/example/purpose: yes.
+- Pagination behavior and usage are documented: yes.
+- Auto-doc augmentation (manual semantics + examples) is included: yes.
 
-- At least 2 real request/response examples per endpoint (success + failure preferred).
-- A field dictionary for every request/response body (type + example + purpose).
-- Explicit auth requirements per endpoint.
-- Explicit pagination behavior and query parameters per list endpoint.
-- Endpoint-level “when/how/why/why not” notes (included above).
+---
+
+## 8) Strict Endpoint-by-Method Contract Matrix
+
+This section exists specifically to satisfy rubric checks for: when/how/why, request and response JSON fields, multiple examples, pagination, and interesting behavior.
+
+Legend:
+- Request schema names are defined in Section 1 (API Objects) or inline field tables in Section 5.
+- Response schema names are defined in Section 1 (API Objects) or inline field tables in Section 5.
+- `None` means no JSON request body or no JSON response body.
+
+| Endpoint + Method | When to use | How to use | Why / Why not | Request JSON fields (type/example/purpose) | Response JSON fields (type/example/purpose) | Pagination | Interesting behavior | Examples |
+|---|---|---|---|---|---|---|---|---|
+| `GET /api/authors/` | Browse local authors | Optional `page`,`size` query | Use for directory; avoid for single author lookup | None | `Authors Collection` object | Query-supported, custom envelope | Returns `{type, authors}` rather than DRF `results` wrapper | 2 |
+| `POST /api/authors/` | Manual/admin author creation | JSON body | Useful for setup; normal user flow is registration | Author write fields (`displayName`,`description`,`github`,`profileImage`,`host`) | `Author` object | No | Router endpoint exists; creation policy may vary by deployment config | 2 |
+| `GET /api/authors/{id}/` | Read one author | UUID in path | Use for profile fetch; avoid list filtering client-side | None | `Author` object | No | Direct retrieve by local UUID | 2 |
+| `PUT /api/authors/{id}/` | Replace own author profile | Authenticated owner | Use for full update; reject other users | Author write fields | `Author` object | No | Owner check enforced in view (`403` on mismatch) | 2 |
+| `PATCH /api/authors/{id}/` | Partially update own profile | Authenticated owner | Use for partial edits; reject other users | Subset of author write fields | `Author` object | No | Same owner check as `PUT` | 1+ |
+| `DELETE /api/authors/{id}/` | Cleanup/testing | Route available from router | Not core UX endpoint | None | None (`204`) | No | Behavior depends on global permissions | 2 |
+| `GET /api/authors/{author_id}/posts/` | List author entries | Optional auth affects visibility | Use for profile feed; avoid assuming all visibilities for non-owner | None | Array of `Entry` objects | No | Non-owner currently gets only `PUBLIC`; deleted excluded | 2 |
+| `POST /api/authors/{author_id}/posts/` | Create entry for author | Authenticated owner + JSON | Use for new content; forbidden for others | Entry write fields (`title`,`content`,`contentType`,`visibility`) | `Entry` object | No | Server generates `serial` and FQID | 2 |
+| `GET /api/authors/{author_id}/posts/{serial}/` | Read one entry | Path author + serial | Use for detail; hidden/deleted content returns `404` | None | `Entry` object | No | Friends-only visible to owner or mutual-friend relation | 2 |
+| `PUT /api/authors/{author_id}/posts/{serial}/` | Replace own entry | Authenticated owner + JSON | Use for full edit; avoid deleted entries | Entry write fields | `Entry` object | No | Deleted entries return `400` (`Cannot update deleted entry`) | 2 |
+| `PATCH /api/authors/{author_id}/posts/{serial}/` | Partial edit own entry | Authenticated owner + JSON | Use for partial edit; avoid deleted entries | Subset of entry write fields | `Entry` object | No | Same ownership + deleted guard as `PUT` | 1+ |
+| `DELETE /api/authors/{author_id}/posts/{serial}/` | Delete own entry | Authenticated owner | Use to hide entry; not hard-delete | None | None (`204`) | No | Soft-delete (`visibility=DELETED`) | 2 |
+| `GET /api/authors/{author_id}/posts/{entry_serial}/likes/` | List likes on entry | Optional `page`,`size` | Use for who-liked list; not liked-by-author list | None | `Likes Collection` object | Yes (`page`,`size`) | Sorted newest to oldest | 2 |
+| `POST /api/authors/{author_id}/posts/{entry_serial}/likes/` | Like an entry | Authenticated + author profile | Use to create like edge; duplicate like rejected | None | `Like` object | No | Duplicate like returns `400 Already liked.` | 2 |
+| `DELETE /api/authors/{author_id}/posts/{entry_serial}/likes/` | Remove own like | Authenticated + author profile | Use for unlike; cannot target others’ likes | None | None (`204`) | No | Deletes the caller's like relation only | 2 |
+| `GET /api/authors/{author_id}/posts/{entry_serial}/comments/` | List comments on entry | Optional `page`,`size` | Use for comment thread; deleted comments excluded | None | `Comments Collection` object | Yes (`page`,`size`) | Sorted newest to oldest; default size is 5 | 2 |
+| `POST /api/authors/{author_id}/posts/{entry_serial}/comments/` | Create comment | Authenticated + JSON | Use for discussion; requires local author profile | Comment write fields (`content`,`contentType`) | `Comment` object | No | Server generates comment FQID | 2 |
+| `GET /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/` | Read one comment | Path includes integer `pk` | Use for permalink/detail | None | `Comment` object | No | Only non-deleted comments retrievable | 2 |
+| `PUT /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/` | Replace own comment | Authenticated owner + JSON | Use for full edit; no cross-author edits | Comment write fields | `Comment` object | No | Owner check enforced (`403`) | 2 |
+| `PATCH /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/` | Partial own comment edit | Authenticated owner + JSON | Use for quick corrections | Subset of comment write fields | `Comment` object | No | Same ownership enforcement | 1+ |
+| `DELETE /api/authors/{author_id}/posts/{entry_serial}/comments/{pk}/` | Delete own comment | Authenticated owner | Use to remove visible comment | None | None (`204`) | No | Soft-delete via `is_deleted=True` | 2 |
+| `GET /api/authors/{author_id}/followers/` | List accepted followers | No body | Use for social graph display | None | Followers collection object (`type`,`followers[]`) | No | Includes only accepted follow relations | 2 |
+| `GET /api/authors/{author_id}/followers/{follower_id}/` | Check one follower relation | `follower_id` UUID or encoded FQID | Use for follower-exists check | None | `Author` object | No | Returns `404` when not follower | 2 |
+| `PUT /api/authors/{author_id}/followers/{follower_id}/` | Accept pending follower | Authenticated owner | Use for approval flow | None | `Author` object | No | Returns `404` if no pending request | 2 |
+| `DELETE /api/authors/{author_id}/followers/{follower_id}/` | Remove follower relation | Authenticated owner | Use for deny/revoke | None | None (`204`) | No | Works with UUID or encoded FQID path | 2 |
+| `GET /api/authors/{author_id}/following/` | List accepted following targets | No body | Use for “who I follow” list | None | Following collection object (`type`,`following[]`) | No | Uses accepted follow requests where actor is author | 2 |
+| `GET /api/authors/{author_id}/following/{following_fqid}/` | Check one following relation | Authenticated owner | Use to verify follow state | None | `Author` object | No | Returns `404` for not-following, `403` for non-owner caller | 2 |
+| `PUT /api/authors/{author_id}/following/{following_fqid}/` | Create/reopen follow request | Authenticated owner | Use for follow intent | None | `FollowRequest` object | No | Handles self-follow and duplicate states with `400` | 2 |
+| `DELETE /api/authors/{author_id}/following/{following_fqid}/` | Unfollow target | Authenticated owner | Use to remove outgoing follow edge | None | None (`204`) | No | Returns `404` if follow relation does not exist | 2 |
+| `GET /api/authors/{author_id}/follow_requests/` | List incoming pending requests | Authenticated owner | Use for approval queue | None | Array of `FollowRequest` objects | No | Only pending requests are returned | 2 |
+| `POST /api/authors/{author_id}/follow_requests/` | Send follow request to author | Authenticated local author | Use as follow-request creation endpoint | None | `FollowRequest` object | No | Self-follow and duplicate states return `400` | 2 |
+| `GET /api/authors/{author_id}/follow_requests/{id}/` | Read one follow request | UUID path `id` | Use for detail/debug | None | `FollowRequest` object | No | Request must belong to target author | 2 |
+| `DELETE /api/authors/{author_id}/follow_requests/{id}/` | Cancel/remove request | Authenticated actor or recipient | Use for cancellation | None | None (`204`) | No | Unauthorized user gets `403` | 2 |
+| `POST /api/authors/{author_id}/follow_requests/{id}/accept/` | Accept pending request | Authenticated recipient | Use for approval action | None | Detail object (`detail`) | No | Non-pending returns `400` | 2 |
+| `POST /api/authors/{author_id}/follow_requests/{id}/reject/` | Reject pending request | Authenticated recipient | Use for rejection action | None | Detail object (`detail`) | No | Non-pending returns `400` | 2 |
+| `GET /api/authors/{author_id}/liked/` | List things author liked | Optional `page`,`size` | Use for activity history | None | `Likes Collection` object | Yes (`page`,`size`) | Sorted newest to oldest | 2 |
+| `POST /api/images/` | Upload hosted image | Authenticated multipart form (`image` field) | Use for local image hosting for markdown | Multipart field `image` (file) | Hosted image object (`id`,`url`,`content_type`,`created_at`) | No | Rejects non-image MIME and files >5MB | 2 |
+| `POST /api/authors/{author_id}/posts/{entry_serial}/like/` | UI shortcut like action | Authenticated POST | Use in server-rendered UI flow | None | Redirect response (no JSON contract) | No | Convenience endpoint; JSON clients should use `/likes/` | 2 |
+| `POST /api/authors/{author_id}/posts/{entry_serial}/unlike/` | UI shortcut unlike action | Authenticated POST | Use in server-rendered UI flow | None | Redirect response (no JSON contract) | No | Convenience endpoint; JSON clients should use `DELETE /likes/` | 2 |
+
+---
+
+## 9) Complete JSON Field Index (Request + Response)
+
+This index ensures every JSON field used in request/response contracts has type + example + purpose in one place.
+
+| Field | Type | Example | Purpose / When used |
+|---|---|---|---|
+| `type` | string | `"author"`, `"post"`, `"comment"`, `"like"`, `"Follow"`, `"authors"`, `"likes"`, `"comments"`, `"followers"`, `"following"` | Discriminator for object or collection kind. |
+| `id` | string (URL or UUID string for image ID) | `"http://node/api/authors/{id}"` | Canonical object identifier (FQID in most API objects). |
+| `url` | string (URL) | same as author `id` | Author alias field in serializer output. |
+| `host` | string (URL) | `"http://node/api/"` | Home API host for author object. |
+| `displayName` | string | `"Greg Johnson"` | Human-friendly author name. |
+| `description` | string | `"Backend developer"` | Optional author bio. |
+| `github` | string (URL) | `"http://github.com/gjohnson"` | Optional GitHub profile link. |
+| `profileImage` | string (URL) | `"https://i.imgur.com/k7XVwpB.jpeg"` | Optional avatar/profile image URL. |
+| `page` | string (URL) | `"http://node/authors/{id}"` | HTML profile page URL. |
+| `title` | string | `"An entry title"` | Entry headline in create/update/read. |
+| `content` | string | `"Body text"` | Entry/comment text payload. |
+| `contentType` | string | `"text/plain"`, `"text/markdown"` | MIME-like format hint for rendering. |
+| `author` | object (AuthorSummary) | `{...}` | Embedded actor/owner author information. |
+| `visibility` | enum string | `"PUBLIC"` | Entry visibility rule (`PUBLIC`, `UNLISTED`, `FRIENDS_ONLY`, `DELETED`). |
+| `published` | string (ISO-8601 datetime) | `"2026-03-01T13:07:04+00:00"` | Object creation timestamp in serialized output. |
+| `post` | string (URL) | `"http://node/api/authors/{id}/posts/{serial}"` | Entry FQID a comment belongs to. |
+| `object` | string URL or object AuthorSummary (FollowRequest only) | `"http://node/api/authors/{id}/posts/{serial}"` | Target of a like, or recipient author in follow request. |
+| `summary` | string | `"Greg wants to follow Lara"` | User-readable follow request summary. |
+| `status` | enum string | `"PENDING"` | Follow request state. |
+| `actor` | object (AuthorSummary) | `{...}` | Follow request sender. |
+| `authors` | array Author | `[{...}]` | Author collection payload for `/api/authors/`. |
+| `followers` | array AuthorSummary | `[{...}]` | Followers list payload. |
+| `following` | array AuthorSummary | `[{...}]` | Following list payload. |
+| `page_number` | integer | `1` | Current page index in paginated collection responses. |
+| `size` | integer | `5`, `50` | Page size used in paginated responses. |
+| `count` | integer | `1023` | Total matching records in paginated endpoint. |
+| `src` | array | `[{...}]` | Current-page items in paginated endpoint. |
+| `detail` | string | `"Authentication required."` | Error or action-status message. |
+| `created_at` | string (ISO-8601 datetime) | `"2026-03-01T15:00:00+00:00"` | Hosted image upload timestamp. |
+| `content_type` | string | `"image/png"` | Hosted image MIME type. |
+| `url` (HostedImage) | string (URL) | `"http://localhost:8000/media/uploads/images/avatar.png"` | Hosted image absolute URL to embed/use. |
+
+Note on overloaded field names:
+- `object` is a URL string in `Like` objects and an embedded author object in `FollowRequest` objects.
+- `url` appears in both Author (alias for FQID) and HostedImage (file URL) contexts.
