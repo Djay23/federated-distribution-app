@@ -12,6 +12,10 @@
     <p style="white-space: pre-wrap;">{{ entry.content }}</p>
     {% endif %}
 
+    {% if entry.image %}
+    <img src="{{ entry.image }}" alt="{{ entry.title }}" style="max-width: 100%; border-radius: 8px; margin-top: 10px;">
+    {% endif %}
+
     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
         <div style="display: flex; flex-direction: column; gap: 5px;">
             <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>

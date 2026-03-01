@@ -898,24 +898,33 @@ def author_post_create_page(request, author_id):
     if author.user_id != request.user.id:
         return HttpResponseForbidden("You can only create posts for your own profile!")
 
-    #with help from chatgpt
     if request.method == "POST":
-        form = EntryCreateForm(request.POST) #wraps submitted form data in django form object
-        if form.is_valid(): #checks if passes validators
+        form = EntryCreateForm(request.POST, request.FILES)
+        if form.is_valid():
             entry = form.save(commit=False)
-            #set fields that arent in the form
             serial = uuid.uuid4().hex
             base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             entry.serial = serial
             entry.author = author
+            entry.content_type = "text/markdown"
             if base:
                 entry.fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
             else:
                 entry.fqid = f"authors/{author.id}/posts/{serial}"
+
+            uploaded = form.cleaned_data.get("attach_image")
+            if uploaded:
+                hosted = HostedImage.objects.create(
+                    uploader=author,
+                    file=uploaded,
+                    content_type=uploaded.content_type,
+                )
+                entry.image = request.build_absolute_uri(hosted.file.url)
+
             entry.save()
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
-        form = EntryCreateForm() #empty form
+        form = EntryCreateForm()
 
     return render(
         request,
@@ -940,9 +949,18 @@ def author_post_edit_page(request, author_id, serial):
     entry = get_object_or_404(Entry, author=author, serial=serial)
 
     if request.method == "POST":
-        form = EntryCreateForm(request.POST, instance=entry)
+        form = EntryCreateForm(request.POST, request.FILES, instance=entry)
         if form.is_valid():
-            form.save()
+            updated_entry = form.save(commit=False)
+            uploaded = form.cleaned_data.get("attach_image")
+            if uploaded:
+                hosted = HostedImage.objects.create(
+                    uploader=author,
+                    file=uploaded,
+                    content_type=uploaded.content_type,
+                )
+                updated_entry.image = request.build_absolute_uri(hosted.file.url)
+            updated_entry.save()
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = EntryCreateForm(instance=entry)
