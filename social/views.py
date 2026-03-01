@@ -108,7 +108,7 @@ class EntryViewSet(viewsets.ModelViewSet):
 
     def list(self, request, author_id=None):
         author = get_object_or_404(Author, id=author_id) #query author table and find author that matches id
-        entries = author.entries.order_by("-published_at")
+        entries = author.entries.exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
 
         if not request.user.is_authenticated or author.user_id != request.user.id:
             entries = entries.filter(visibility=EntryVisibility.PUBLIC)
