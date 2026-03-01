@@ -12,7 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseForbidden
 from django.urls import reverse
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Q, Count
 from urllib.parse import unquote
 import uuid
 
@@ -803,11 +803,12 @@ def author_profile_page(request, author_id):
         entries = (
             author.entries
             .exclude(visibility=EntryVisibility.DELETED)
+            .annotate(like_count=Count('likes'))
             .order_by("-published_at")
         )
     else:
         #only show public entries on public profile
-        entries = (author.entries.filter(visibility=EntryVisibility.PUBLIC).order_by("-published_at"))
+        entries = (author.entries.filter(visibility=EntryVisibility.PUBLIC).annotate(like_count=Count('likes')).order_by("-published_at"))
 
     follow_status = None
     if request.user.is_authenticated and not is_owner:
@@ -1037,7 +1038,7 @@ def stream_page(request):
         Q(visibility=EntryVisibility.PUBLIC) |
         Q(visibility=EntryVisibility.UNLISTED, author__id__in=following_ids) |
         Q(visibility=EntryVisibility.FRIENDS_ONLY, author_id__in=mutual_friends_ids)
-    ).order_by('-published_at')
+    ).annotate(like_count=Count('likes')).order_by('-published_at')
 
     return render(request, "stream.html", {
         "entries": entries,

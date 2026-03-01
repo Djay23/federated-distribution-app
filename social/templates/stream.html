@@ -11,6 +11,7 @@
     <p>{{ entry.content }}</p>
     <small>{{ entry.published_at }}</small>
     <small>{{ entry.visibility }}</small>
+    <p><strong>{{ entry.like_count }} {{ entry.like_count|pluralize:"like,likes" }}</strong></p>
 </div>
 <hr>
 {% endfor %}
