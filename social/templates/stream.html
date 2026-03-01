@@ -20,7 +20,7 @@
     {% endif %}
     <small>{{ entry.published_at }}</small>
     <small>{{ entry.visibility }}</small>
-    <p><strong>{{ entry.like_count }} {{ entry.like_count|pluralize:"like,likes" }}</strong></p>
+    <p><strong>{{ entry.like_count }} like{{ entry.like_count|pluralize }}</strong></p>
 </div>
 <hr>
 {% endfor %}

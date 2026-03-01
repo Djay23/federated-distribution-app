@@ -830,12 +830,12 @@ def author_profile_page(request, author_id):
             entries = author.entries.filter(
                 Q(visibility=EntryVisibility.PUBLIC) |
                 Q(visibility=EntryVisibility.FRIENDS_ONLY)
-            ).exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
+            ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
         else:
             # only see public
             entries = author.entries.filter(
                 visibility=EntryVisibility.PUBLIC
-            ).exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
+            ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
 
     follow_status = None
     if request.user.is_authenticated and not is_owner:
