@@ -76,8 +76,7 @@
                 {% elif follow_request == "PENDING" %}
                 <button class="logout-btn" style="background: #999; cursor: not-allowed;" disabled>Pending</button>
                 {% else %}
-                <button type="submit" class="accent-btn"
-                    formaction="{% url 'follow-request-list' author.id %}">Follow</button>
+                <button type="submit" class="accent-btn">Follow</button>
                 {% endif %}
             </form>
             {% endif %}
