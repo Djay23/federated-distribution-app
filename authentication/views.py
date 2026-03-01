@@ -35,7 +35,18 @@ def home_page(request):
             Q(author=current_author)
         ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by('-published_at')
 
-    return render(request, 'home.html', {"feed_entries": feed_entries})
+        incoming_follow_requests_count = 0
+        if current_author:
+            incoming_follow_requests_count = FollowRequest.objects.filter(
+                object=current_author,
+                status=FollowRequest.Status.PENDING
+            ).count() 
+
+    return render(request, 'home.html', {
+        "feed_entries": feed_entries,
+        "incoming_follow_requests_count": incoming_follow_requests_count
+    })
+
 
 @never_cache
 def register_page(request):
