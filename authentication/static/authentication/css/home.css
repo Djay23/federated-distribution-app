@@ -167,6 +167,14 @@ body {
     line-height: 1.6;
 }
 
+.feature-card img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+    margin-top: 10px;
+    display: block;
+}
+
 .feed-container {
     max-width: 900px;
     margin: 40px auto;
@@ -186,6 +194,7 @@ body {
     width: 100%;
     max-width: 100%;
 }
+
 /* Form UI Elements */
 form p {
     margin-bottom: 20px;

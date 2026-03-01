@@ -6,7 +6,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Home - Social Distribution</title>
-    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.5">
+    <style>
+        /* Force markdown images to never overflow the box */
+        .feature-card img {
+            max-width: 100% !important;
+            height: auto !important;
+            display: block;
+            border-radius: 6px;
+            margin-top: 10px;
+            box-sizing: border-box;
+        }
+
+        /* Ensure the container parses long text without breaking layout */
+        .feature-card {
+            overflow: hidden;
+            word-wrap: break-word;
+        }
+    </style>
 </head>
 
 <body>
@@ -40,11 +57,23 @@
             <p>Your federated social network</p>
 
             <div class="features">
-                <div class="feature-card" style="padding: 15px;">
+                {% if user.is_authenticated and user.author_profile %}
+                <a href="{% url 'public-author-post-create-page' user.author_profile.id %}"
+                    style="text-decoration: none; color: inherit; display: block;">
+                    <div class="feature-card"
+                        style="padding: 15px; cursor: pointer; height: 100%; box-sizing: border-box;">
+                        <h3 style="font-size: 16px; margin-bottom: 5px;">📝 Create Posts</h3>
+                        <p style="font-size: 13px; line-height: 1.4;">Share your thoughts and experiences with your
+                            network
+                            in text, markdown, or images.</p>
+                    </div>
+                </a>
+                {% else %}
+                <div class="feature-card" style="padding: 15px; opacity: 0.6;">
                     <h3 style="font-size: 16px; margin-bottom: 5px;">📝 Create Posts</h3>
-                    <p style="font-size: 13px; line-height: 1.4;">Share your thoughts and experiences with your network
-                        in text, markdown, or images.</p>
+                    <p style="font-size: 13px; line-height: 1.4;">Log in or create a profile to share your thoughts.</p>
                 </div>
+                {% endif %}
 
                 <div class="feature-card" style="padding: 15px;">
                     <h3 style="font-size: 16px; margin-bottom: 5px;">💬 Comment & Engage</h3>
@@ -79,7 +108,14 @@
                         style="text-decoration: none; color: #667eea;">{{ entry.author.display_name }}</a>
                     - {{ entry.title }}
                 </h3>
-                <p>{{ entry.content }}</p>
+
+                {% if entry.content_type == "text/markdown" %}
+                {% load markdownify %}
+                <div>{{ entry.content|markdownify|safe }}</div>
+                {% else %}
+                <p style="white-space: pre-wrap;">{{ entry.content }}</p>
+                {% endif %}
+
                 <small style="color: #666; display: block; margin-top: 10px;">Published: {{ entry.published_at|date:"F
                     j, Y, g:i a" }} | Visibility: {{
                     entry.get_visibility_display }}</small>

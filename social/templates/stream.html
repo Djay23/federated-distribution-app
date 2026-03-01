@@ -1,13 +1,29 @@
+<style>
+    /* Force markdown images to never overflow the box */
+    .stream-entry img {
+        max-width: 100% !important;
+        height: auto !important;
+        display: block;
+        border-radius: 6px;
+        margin-top: 10px;
+        box-sizing: border-box;
+    }
+
+    .stream-entry {
+        overflow: hidden;
+        word-wrap: break-word;
+    }
+</style>
 {% load markdown_extras %}
 <h1>Your Stream Page</h1>
 <p><a href="{% url 'public-entries-page' %}">Browse All Public Entries →</a></p>
 <!-- test commemt -->
 {% if not entries %}
-    <p>You do not have any entries to view yet. Follow authors to see their posts!</p>
+<p>You do not have any entries to view yet. Follow authors to see their posts!</p>
 {% endif %}
 
 {% for entry in entries %}
-<div>
+<div class="stream-entry">
     <h3>{{ entry.title }}</h3>
     <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{ entry.author.display_name }}</a></p>
     {% if entry.content_type == "text/markdown" %}

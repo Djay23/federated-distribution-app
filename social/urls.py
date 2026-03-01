@@ -15,6 +15,17 @@ urlpatterns = [
         views.ImageUploadView.as_view(),
         name="image-upload",
     ),
+    path(
+        "images/upload/",
+        views.image_upload_page,
+        name="image-upload-page",
+    ),
+    path(
+        "images/mine/",
+        views.my_images_page,
+        name="my-images-page",
+    ),
+
 
     # Entry endpoints (nested under authors)
     path(

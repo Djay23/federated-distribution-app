@@ -39,12 +39,94 @@
 
                 {{ form.as_p }}
 
+                <div class="image-upload-section"
+                    style="margin: 15px 0; padding: 15px; background: #f8f9fa; border-radius: 8px; border: 1px dashed #ccc;">
+                    <label for="image-upload"
+                        style="display: block; font-weight: 500; margin-bottom: 0.5rem; color: #555;">Attach
+                        Image</label>
+                    <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 0.5rem;">
+                        <input type="file" id="image-upload" accept="image/*"
+                            style="font-size: 0.9rem; padding: 0.5rem; border: 1px solid #ddd; border-radius: 6px; flex: 1; background: white;">
+                        <button type="button" id="upload-btn" class="accent-btn"
+                            style="padding: 0.6rem 1.2rem; white-space: nowrap;">Upload</button>
+                    </div>
+                    <div id="upload-status"
+                        style="margin-top: 0.5rem; margin-bottom: 0.5rem; font-size: 0.85rem; color: #666;"></div>
+
+                    <div style="display: flex; gap: 15px; margin-top: 10px;">
+                        <a href="{% url 'my-images-page' %}" target="_blank"
+                            style="text-decoration: none; color: #667eea; font-weight: 500; font-size: 14px;">🖼 View My
+                            Images</a>
+                    </div>
+                </div>
+
                 <div class="form-actions">
                     <button type="submit" class="accent-btn btn-large">Publish Post</button>
                 </div>
             </form>
         </div>
     </div>
+
+    <script>
+        document.getElementById('upload-btn').addEventListener('click', async () => {
+            const fileInput = document.getElementById('image-upload');
+            const statusDiv = document.getElementById('upload-status');
+            const contentArea = document.querySelector('textarea[name="content"]');
+
+            if (!fileInput.files.length) {
+                statusDiv.innerText = 'Please select an image first.';
+                statusDiv.style.color = '#dc3545';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('image', fileInput.files[0]);
+
+            statusDiv.innerText = 'Uploading...';
+            statusDiv.style.color = '#666';
+
+            try {
+                const response = await fetch('/api/images/', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+                    }
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    statusDiv.innerText = 'Image uploaded successfully!';
+                    statusDiv.style.color = '#28a745';
+
+                    // Append markdown to text area
+                    const markdownImg = `\n![image](${data.url})\n`;
+                    if (contentArea) {
+                        const start = contentArea.selectionStart;
+                        const end = contentArea.selectionEnd;
+                        const text = contentArea.value;
+                        contentArea.value = text.substring(0, start) + markdownImg + text.substring(end);
+                        contentArea.focus();
+                    }
+
+                    // Auto-switch to markdown type so it renders nicely
+                    const contentTypeSelect = document.querySelector('select[name="content_type"]');
+                    if (contentTypeSelect) {
+                        contentTypeSelect.value = 'text/markdown';
+                    }
+
+                    fileInput.value = ''; // Reset input
+                } else {
+                    statusDiv.innerText = data.detail || 'Upload failed.';
+                    statusDiv.style.color = '#dc3545';
+                }
+            } catch (error) {
+                statusDiv.innerText = 'An error occurred during upload.';
+                statusDiv.style.color = '#dc3545';
+            }
+        });
+    </script>
 </body>
 
 </html>

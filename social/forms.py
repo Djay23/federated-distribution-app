@@ -13,3 +13,11 @@ class EntryCreateForm(forms.ModelForm):
     class Meta:
         model = Entry
         fields = ["title", "content", "content_type", "visibility"]
+
+
+class ImageUploadForm(forms.ModelForm):
+    class Meta:
+        from .models import HostedImage
+        model = HostedImage
+        fields = ["file"]
+

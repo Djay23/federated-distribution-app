@@ -8,7 +8,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ author.display_name }}'s Profile</title>
     <!-- Use the exact same layout and typography styling -->
-    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.5">
+    <style>
+        /* Force markdown images to never overflow the box */
+        .feature-card img {
+            max-width: 100% !important;
+            height: auto !important;
+            display: block;
+            border-radius: 6px;
+            margin-top: 10px;
+            box-sizing: border-box;
+        }
+
+        /* Ensure the container parses long text without breaking layout */
+        .feature-card {
+            overflow: hidden;
+            word-wrap: break-word;
+        }
+    </style>
 </head>
 
 <body>
@@ -142,7 +159,8 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
                     <div style="display: flex; flex-direction: column; gap: 5px;">
                         <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
-                        <small style="color: #666;"><strong>{{ entry.like_count }} {{ entry.like_count|pluralize:"like,likes" }}</strong></small>
+                        <small style="color: #666;"><strong>{{ entry.like_count }} {{
+                                entry.like_count|pluralize:"like,likes" }}</strong></small>
                     </div>
 
                     {% if is_owner %}
