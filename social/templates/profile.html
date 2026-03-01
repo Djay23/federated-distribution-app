@@ -45,6 +45,14 @@
 
             <h1 style="margin-bottom: 5px;">{{ author.display_name }}</h1>
 
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <h1 style="margin-bottom: 5px;">{{ author.display_name }}</h1>
+                <!-- Friend badge -->
+                {% if is_friend %}
+                    <span class="friend-badge">🤝 Friend</span>
+                {% endif %}
+            </div>
+
             {% if author.description %}
             <p style="max-width: 600px; margin: 0 auto;">{{ author.description }}</p>
             {% endif %}
