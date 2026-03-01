@@ -106,7 +106,10 @@
                 <h3 style="margin-top: 0; color: #333;">{{ entry.title }}</h3>
                 <p>{{ entry.content }}</p>
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
-                    <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
+                    <div style="display: flex; flex-direction: column; gap: 5px;">
+                        <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
+                        <small style="color: #666;"><strong>{{ entry.like_count }} {{ entry.like_count|pluralize:"like,likes" }}</strong></small>
+                    </div>
 
                     {% if is_owner %}
                     <div style="display: flex; gap: 10px;">
