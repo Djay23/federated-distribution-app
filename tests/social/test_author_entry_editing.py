@@ -7,7 +7,7 @@ from social.models import Author, Entry, EntryContentType, EntryVisibility
 
 class AuthorEntryEditingWorkflowTests(TestCase):
     '''
-    US.11 
+    US/11 
     '''
     def setUp(self):
         self.owner_user = User.objects.create_user(username="owner", password="pass123")
