@@ -1114,6 +1114,7 @@ def public_entries_page(request):
     return render(request, "public_entries.html", {
         "entries": entries,
         "current_author": current_author,
+    })
 @login_required
 def followers_list_view(request):
     current_author = getattr(request.user, "author_profile", None)
