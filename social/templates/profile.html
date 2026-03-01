@@ -8,24 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ author.display_name }}'s Profile</title>
     <!-- Use the exact same layout and typography styling -->
-    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.5">
-    <style>
-        /* Force markdown images to never overflow the box */
-        .feature-card img {
-            max-width: 100% !important;
-            height: auto !important;
-            display: block;
-            border-radius: 6px;
-            margin-top: 10px;
-            box-sizing: border-box;
-        }
-
-        /* Ensure the container parses long text without breaking layout */
-        .feature-card {
-            overflow: hidden;
-            word-wrap: break-word;
-        }
-    </style>
+    <link rel="stylesheet" href="{% static 'css/home.css' %}">
 </head>
 
 <body>
@@ -61,13 +44,13 @@
                 style="border-radius: 50%; object-fit: cover; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
             {% endif %}
 
-            <h1 style="margin-bottom: 5px;">{{ author.display_name }}</h1>
+            <h1 style="margin-bottom: 5px;">@{{ author.user.username|default:"remote_user" }}</h1>
 
             <div style="display: flex; align-items: center; gap: 10px;">
-                <h1 style="margin-bottom: 5px;">{{ author.display_name }}</h1>
+                <h2 style="margin-bottom: 5px; color: #555;">{{ author.display_name }}</h2>
                 <!-- Friend badge -->
                 {% if is_friend %}
-                    <span class="friend-badge">🤝 Friend</span>
+                <span class="friend-badge">🤝 Friend</span>
                 {% endif %}
             </div>
 
@@ -152,9 +135,9 @@
             <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
                 <h3 style="margin-top: 0; color: #333;">{{ entry.title }}</h3>
                 {% if entry.content_type == "text/markdown" %}
-                    <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
+                <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
                 {% else %}
-                    <p>{{ entry.content }}</p>
+                <p>{{ entry.content }}</p>
                 {% endif %}
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
                     <div style="display: flex; flex-direction: column; gap: 5px;">

@@ -1,19 +1,5 @@
-<style>
-    /* Force markdown images to never overflow the box */
-    .stream-entry img {
-        max-width: 100% !important;
-        height: auto !important;
-        display: block;
-        border-radius: 6px;
-        margin-top: 10px;
-        box-sizing: border-box;
-    }
-
-    .stream-entry {
-        overflow: hidden;
-        word-wrap: break-word;
-    }
-</style>
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/stream.css' %}">
 {% load markdown_extras %}
 <h1>Your Stream Page</h1>
 <p><a href="{% url 'public-entries-page' %}">Browse All Public Entries →</a></p>
@@ -25,11 +11,12 @@
 {% for entry in entries %}
 <div class="stream-entry">
     <h3>{{ entry.title }}</h3>
-    <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{ entry.author.display_name }}</a></p>
+    <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{
+            entry.author.display_name }}</a></p>
     {% if entry.content_type == "text/markdown" %}
-        <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
+    <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
     {% else %}
-        <p>{{ entry.content }}</p>
+    <p>{{ entry.content }}</p>
     {% endif %}
     <small>{{ entry.published_at }}</small>
     <small>{{ entry.visibility }}</small>
