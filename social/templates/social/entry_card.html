@@ -1,0 +1,22 @@
+{% load markdownify %}
+<div class="feature-card" style="margin-bottom: 20px; text-align: left;">
+    <h3 style="margin-top: 0;">
+        <a href="{% url 'public-author-profile-page' entry.author.id %}"
+            style="text-decoration: none; color: #667eea;">{{ entry.author.display_name }}</a>
+        - {{ entry.title }}
+    </h3>
+
+    {% if entry.content_type == "text/markdown" %}
+    <div>{{ entry.content|markdownify|safe }}</div>
+    {% else %}
+    <p style="white-space: pre-wrap;">{{ entry.content }}</p>
+    {% endif %}
+
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
+        <div style="display: flex; flex-direction: column; gap: 5px;">
+            <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
+            <small style="color: #666;">Visibility: {{ entry.get_visibility_display }}</small>
+            <small style="color: #666;"><strong>{{ entry.like_count }} like{{ entry.like_count|pluralize }}</strong></small>
+        </div>
+    </div>
+</div>
