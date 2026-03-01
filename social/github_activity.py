@@ -23,9 +23,57 @@ def event_to_entry_fields(event: dict) -> tuple[str, str]:
     etype = event.get("type", "Event")
     repo = (event.get("repo") or {}).get("name", "")
     created_at = event.get("created_at", "")
+    payload = event.get("payload", {})
 
-    title = f"GitHub: {etype}"
-    content = f"{etype} on {repo}\n{created_at}"
+    title = f"GitHub Activity"
+    content = f""
+
+    if etype == "PushEvent":
+        commits = payload.get("commits", [])
+        count = len(commits)
+        title = f"Pushed {count} commit{'s' if count != 1 else ''}"
+        content = f"Pushed {count} commit{'s' if count != 1 else ''} to {repo}.\n\n"
+        for c in commits[:3]:
+            content += f"- {c.get('message', '').strip()}\n" #message is the commit message
+
+    elif etype == "PullRequestEvent":
+        action = payload.get("action", "updated")
+        pr = payload.get("pull_request") or {}
+        title = f"{action.capitalize()} a pull request"
+        content = f"{action.capitalize()} PR \"{pr.get('title', '')}\" in {repo}."
+
+    elif etype == "IssuesEvent":
+        action = payload.get("action", "updated")
+        issue = payload.get("issue") or {}
+        title = f"{action.capitalize()} an issue"
+        content = f"{action.capitalize()} issue \"{issue.get('title', '')}\" in {repo}."
+
+    elif etype == "IssueCommentEvent":
+        issue = payload.get("issue") or {}
+        comment = payload.get("comment") or {}
+        title = "Commented on an issue"
+        content = (
+            f"Commented on \"{issue.get('title', '')}\" in {repo}.\n\n"
+            f"Comment preview:\n"
+            f"{(comment.get('body') or '')[:200]}"
+        )
+
+    elif etype == "CreateEvent":
+        ref_type = payload.get("ref_type", "repository")
+        ref = payload.get("ref", "")
+        if ref:
+            title = f"Created {ref_type} {ref}" #ref_type is what was created, ref is the name of what was created
+            content = f"Created {ref_type} \"{ref}\" in {repo}."
+        else:
+            title = f"Created a {ref_type}"
+            content = f"Created a new {ref_type} in {repo}."
+
+    else:
+        title = f"GitHub: {etype}"
+        content = f"{etype} occurred in {repo}."
+
+    if created_at:
+        content += f"\n\nAt: {created_at}"
 
     return title, content
 
