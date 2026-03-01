@@ -38,6 +38,35 @@
         <div class="welcome-card">
             <h1>Welcome to Social Distribution! 🎉</h1>
             <p>Your federated social network</p>
+
+            <div class="features">
+                <div class="feature-card" style="padding: 15px;">
+                    <h3 style="font-size: 16px; margin-bottom: 5px;">📝 Create Posts</h3>
+                    <p style="font-size: 13px; line-height: 1.4;">Share your thoughts and experiences with your network
+                        in text, markdown, or images.</p>
+                </div>
+
+                <div class="feature-card" style="padding: 15px;">
+                    <h3 style="font-size: 16px; margin-bottom: 5px;">💬 Comment & Engage</h3>
+                    <p style="font-size: 13px; line-height: 1.4;">Interact with posts through comments and build
+                        meaningful conversations.</p>
+                </div>
+
+                <a href="{% url 'author-search-page' %}" style="text-decoration: none; color: inherit; display: block;">
+                    <div class="feature-card"
+                        style="padding: 15px; cursor: pointer; height: 100%; box-sizing: border-box;">
+                        <h3 style="font-size: 16px; margin-bottom: 5px;">👥 Connect with Friends</h3>
+                        <p style="font-size: 13px; line-height: 1.4;">Search for authors by display name and build your
+                            social network.</p>
+                    </div>
+                </a>
+
+                <div class="feature-card" style="padding: 15px;">
+                    <h3 style="font-size: 16px; margin-bottom: 5px;">🌐 Federated</h3>
+                    <p style="font-size: 13px; line-height: 1.4;">Connect with users across different social
+                        distribution servers seamlessly.</p>
+                </div>
+            </div>
         </div>
 
         {% if user.is_authenticated %}
@@ -65,29 +94,6 @@
         </div>
         {% endif %}
 
-        <div class="features">
-            <div class="feature-card">
-                <h3>📝 Create Posts</h3>
-                <p>Share your thoughts and experiences with your network in text, markdown, or images.</p>
-            </div>
-
-            <div class="feature-card">
-                <h3>💬 Comment & Engage</h3>
-                <p>Interact with posts through comments and build meaningful conversations.</p>
-            </div>
-
-            <a href="{% url 'author-search-page' %}" style="text-decoration: none; color: inherit; display: block;">
-                <div class="feature-card" style="cursor: pointer; height: 100%; box-sizing: border-box;">
-                    <h3>👥 Connect with Friends</h3>
-                    <p>Search for authors by display name and build your social network.</p>
-                </div>
-            </a>
-
-            <div class="feature-card">
-                <h3>🌐 Federated</h3>
-                <p>Connect with users across different social distribution servers seamlessly.</p>
-            </div>
-        </div>
     </div>
 </body>
 
