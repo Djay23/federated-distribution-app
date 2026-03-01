@@ -1,35 +1,52 @@
 from django.contrib.auth.models import User
-from .forms import RegisterForm
-from social.models import Author
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect
 from django.contrib import messages
+from django.db.models import Count, Q
+from django.shortcuts import render, redirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
+from .forms import RegisterForm
+from social.models import Author, FollowRequest, Entry, EntryVisibility
+
+
 @login_required
 def home_page(request):
-    from social.models import FollowRequest, Entry, EntryVisibility
-    
     current_author = getattr(request.user, "author_profile", None)
     feed_entries = []
-    
-    if current_author:
-        # Find all authors this user is following
-        following_requests = FollowRequest.objects.filter(
-            actor=current_author, 
-            status=FollowRequest.Status.ACCEPTED
-        )
-        followed_authors = [req.object for req in following_requests]
-        
-        # Get their PUBLIC and FRIENDS_ONLY posts
-        feed_entries = Entry.objects.filter(
-            author__in=followed_authors,
-            visibility__in=[EntryVisibility.PUBLIC, EntryVisibility.FRIENDS_ONLY]
-        ).exclude(visibility=EntryVisibility.DELETED).order_by('-published_at')
 
-    return render(request, 'home.html', {"feed_entries": feed_entries})
+    if current_author:
+        # Authors that follow each other back (mutual friends)
+        following_ids = list(FollowRequest.objects.filter(
+            actor=current_author,
+            status=FollowRequest.Status.ACCEPTED
+        ).values_list('object_id', flat=True))
+        mutual_friend_ids = list(FollowRequest.objects.filter(
+            actor__id__in=following_ids,
+            object=current_author,
+            status=FollowRequest.Status.ACCEPTED
+        ).values_list('actor_id', flat=True))
+
+        # All public posts from everyone + friends-only from mutual friends + own posts (any visibility)
+        feed_entries = Entry.objects.filter(
+            Q(visibility=EntryVisibility.PUBLIC) |
+            Q(visibility=EntryVisibility.FRIENDS_ONLY, author__id__in=mutual_friend_ids) |
+            Q(author=current_author)
+        ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by('-published_at')
+
+        incoming_follow_requests_count = 0
+        if current_author:
+            incoming_follow_requests_count = FollowRequest.objects.filter(
+                object=current_author,
+                status=FollowRequest.Status.PENDING
+            ).count() 
+
+    return render(request, 'home.html', {
+        "feed_entries": feed_entries,
+        "incoming_follow_requests_count": incoming_follow_requests_count
+    })
+
 
 @never_cache
 def register_page(request):

@@ -146,6 +146,9 @@ class Entry(models.Model):
         default=EntryVisibility.PUBLIC,
         db_index=True,
     )
+    # stored via HostedImage upload.. I hate this too LOL
+    image = models.URLField(max_length=512, blank=True, default="")
+
     published_at = models.DateTimeField(default=timezone.now, db_index=True)
     updated_at = models.DateTimeField(auto_now=True, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)

@@ -1,5 +1,5 @@
 {% load static %}
-{% load markdown_extras %}
+{% load markdownify %}
 <!DOCTYPE html>
 <html lang="en">
 
@@ -76,8 +76,7 @@
                 {% elif follow_request == "PENDING" %}
                 <button class="logout-btn" style="background: #999; cursor: not-allowed;" disabled>Pending</button>
                 {% else %}
-                <button type="submit" class="accent-btn"
-                    formaction="{% url 'follow-request-list' author.id %}">Follow</button>
+                <button type="submit" class="accent-btn">Follow</button>
                 {% endif %}
             </form>
             {% endif %}
@@ -135,17 +134,42 @@
             <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
                 <h3 style="margin-top: 0; color: #333;">{{ entry.title }}</h3>
                 {% if entry.content_type == "text/markdown" %}
-                <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
+                <div class="entry-content markdown">{{ entry.content|markdownify|safe }}</div>
                 {% else %}
                 <p>{{ entry.content }}</p>
+                {% endif %}
+
+                {% if entry.image %}
+                <img src="{{ entry.image }}" alt="{{ entry.title }}" style="max-width: 100%; border-radius: 8px; margin-top: 10px;">
                 {% endif %}
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
                     <div style="display: flex; flex-direction: column; gap: 5px;">
                         <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
-                        <small style="color: #666;"><strong>{{ entry.like_count }} {{
-                                entry.like_count|pluralize:"like,likes" }}</strong></small>
+                        <small style="color: #666;"><strong>{{ entry.like_count }} like{{ entry.like_count|pluralize }}</strong></small>
                     </div>
-
+                    <!-- LIKE BUTTONS - Only show for logged-in users who are NOT the owner -->
+                    {% if user.is_authenticated and not is_owner %}
+                    <div>
+                        {% if entry.id in liked_entry_ids %}
+                            <!-- Unlike button - uses the unlike-entry URL -->
+                            <form method="POST" action="{% url 'unlike-entry' author.id entry.serial %}" style="display: inline;">
+                                {% csrf_token %}
+                                <button type="submit" style="background: #ff6b6b; color: white; border: none; border-radius: 20px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
+                                    ❤️ Unlike
+                                </button>
+                            </form>
+                        {% else %}
+                            <!-- Like button - uses the like-entry URL -->
+                            <form method="POST" action="{% url 'like-entry' author.id entry.serial %}" style="display: inline;">
+                                {% csrf_token %}
+                                <button type="submit" style="background: white; border: 1px solid #ddd; border-radius: 20px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
+                                    🤍 Like
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    
                     {% if is_owner %}
                     <div style="display: flex; gap: 10px;">
                         <a href="{% url 'public-author-post-edit-page' author.id entry.serial %}" class="accent-btn"

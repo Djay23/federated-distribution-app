@@ -109,7 +109,7 @@ class EntryViewSet(viewsets.ModelViewSet):
 
     def list(self, request, author_id=None):
         author = get_object_or_404(Author, id=author_id) #query author table and find author that matches id
-        entries = author.entries.order_by("-published_at")
+        entries = author.entries.exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
 
         if not request.user.is_authenticated or author.user_id != request.user.id:
             entries = entries.filter(visibility=EntryVisibility.PUBLIC)
@@ -799,7 +799,7 @@ def author_profile_page(request, author_id):
     '''
     author = get_object_or_404(Author, id=author_id)
     is_owner = request.user.is_authenticated and author.user_id == request.user.id
-
+    liked_entry_ids = []
     #Create entries for github activity
     if author.github:
         print("Import for github called")
@@ -816,6 +816,12 @@ def author_profile_page(request, author_id):
         ).exists()
         is_friend = follows_them and they_follow_us
 
+        liked_entry_ids = list(EntryLike.objects.filter(
+            author=current_author,
+            entry__author=author
+        ).values_list('entry_id', flat=True))
+
+
     if is_owner:
         entries = (
             author.entries
@@ -829,12 +835,12 @@ def author_profile_page(request, author_id):
             entries = author.entries.filter(
                 Q(visibility=EntryVisibility.PUBLIC) |
                 Q(visibility=EntryVisibility.FRIENDS_ONLY)
-            ).exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
+            ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
         else:
             # only see public
             entries = author.entries.filter(
                 visibility=EntryVisibility.PUBLIC
-            ).exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
+            ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
 
     follow_status = None
     if request.user.is_authenticated and not is_owner:
@@ -854,7 +860,8 @@ def author_profile_page(request, author_id):
             "entries": entries,
             "is_owner": is_owner,
             "is_friend": is_friend,
-            "follow_request": follow_status
+            "follow_request": follow_status,
+            "liked_entry_ids": liked_entry_ids,
         },
     )
 
@@ -897,24 +904,33 @@ def author_post_create_page(request, author_id):
     if author.user_id != request.user.id:
         return HttpResponseForbidden("You can only create posts for your own profile!")
 
-    #with help from chatgpt
     if request.method == "POST":
-        form = EntryCreateForm(request.POST) #wraps submitted form data in django form object
-        if form.is_valid(): #checks if passes validators
+        form = EntryCreateForm(request.POST, request.FILES)
+        if form.is_valid():
             entry = form.save(commit=False)
-            #set fields that arent in the form
             serial = uuid.uuid4().hex
             base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             entry.serial = serial
             entry.author = author
+            entry.content_type = "text/markdown"
             if base:
                 entry.fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
             else:
                 entry.fqid = f"authors/{author.id}/posts/{serial}"
+
+            uploaded = form.cleaned_data.get("attach_image")
+            if uploaded:
+                hosted = HostedImage.objects.create(
+                    uploader=author,
+                    file=uploaded,
+                    content_type=uploaded.content_type,
+                )
+                entry.image = request.build_absolute_uri(hosted.file.url)
+
             entry.save()
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
-        form = EntryCreateForm() #empty form
+        form = EntryCreateForm()
 
     return render(
         request,
@@ -939,9 +955,18 @@ def author_post_edit_page(request, author_id, serial):
     entry = get_object_or_404(Entry, author=author, serial=serial)
 
     if request.method == "POST":
-        form = EntryCreateForm(request.POST, instance=entry)
+        form = EntryCreateForm(request.POST, request.FILES, instance=entry)
         if form.is_valid():
-            form.save()
+            updated_entry = form.save(commit=False)
+            uploaded = form.cleaned_data.get("attach_image")
+            if uploaded:
+                hosted = HostedImage.objects.create(
+                    uploader=author,
+                    file=uploaded,
+                    content_type=uploaded.content_type,
+                )
+                updated_entry.image = request.build_absolute_uri(hosted.file.url)
+            updated_entry.save()
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = EntryCreateForm(instance=entry)
@@ -1229,3 +1254,45 @@ def my_images_page(request):
         
     return render(request, "social/my_images.html", {"images": image_data})
 
+@login_required
+def like_entry(request, author_id, entry_serial):
+    """
+    Like an entry using the API endpoint
+    """
+    if request.method == "POST":
+        # Get the entry
+        entry = get_object_or_404(Entry, author_id=author_id, serial=entry_serial)
+        current_author = request.user.author_profile
+        
+        # check if already liked
+        if not EntryLike.objects.filter(entry=entry, author=current_author).exists():
+            # Create FQID for the like
+            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+            like_id = uuid.uuid4().hex
+            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+            
+            # create the like 
+            EntryLike.objects.create(
+                fqid=fqid,
+                entry=entry,
+                author=current_author
+            )
+    
+    # redirect back to the profile page
+    return redirect('public-author-profile-page', author_id=author_id)
+
+@login_required
+def unlike_entry(request, author_id, entry_serial):
+    """
+    Unlike an entry
+    """
+    if request.method == "POST":
+        # Get the entry
+        entry = get_object_or_404(Entry, author_id=author_id, serial=entry_serial)
+        current_author = request.user.author_profile
+        
+        # delete the like directly
+        EntryLike.objects.filter(entry=entry, author=current_author).delete()
+    
+    # redirect back to the profile page
+    return redirect('public-author-profile-page', author_id=author_id)
