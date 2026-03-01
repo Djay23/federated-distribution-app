@@ -1,4 +1,5 @@
 {% load static %}
+{% load markdown_extras %}
 <!DOCTYPE html>
 <html lang="en">
 
@@ -104,7 +105,11 @@
             {% for entry in entries %}
             <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
                 <h3 style="margin-top: 0; color: #333;">{{ entry.title }}</h3>
-                <p>{{ entry.content }}</p>
+                {% if entry.content_type == "text/markdown" %}
+                    <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
+                {% else %}
+                    <p>{{ entry.content }}</p>
+                {% endif %}
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
                     <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
 
