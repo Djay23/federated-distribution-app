@@ -1,3 +1,4 @@
+{% load markdown_extras %}
 <h1>Your Stream Page</h1>
 <p><a href="{% url 'public-entries-page' %}">Browse All Public Entries →</a></p>
 <!-- test commemt -->
@@ -9,7 +10,11 @@
 <div>
     <h3>{{ entry.title }}</h3>
     <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{ entry.author.display_name }}</a></p>
-    <p>{{ entry.content }}</p>
+    {% if entry.content_type == "text/markdown" %}
+        <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
+    {% else %}
+        <p>{{ entry.content }}</p>
+    {% endif %}
     <small>{{ entry.published_at }}</small>
     <small>{{ entry.visibility }}</small>
     <p><strong>{{ entry.like_count }} {{ entry.like_count|pluralize:"like,likes" }}</strong></p>
