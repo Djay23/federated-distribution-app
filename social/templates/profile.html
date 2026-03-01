@@ -63,7 +63,7 @@
                 {% csrf_token %}
                 {% if follow_request == "ACCEPTED" %}
                 <button type="submit" class="logout-btn"
-                    formaction="{% url 'following-detail' request.user.author_profile.id author.fqid %}">Unfollow</button>
+                    formaction="{% url 'unfollow-author' author.id %}">Unfollow</button>
                 {% elif follow_request == "PENDING" %}
                 <button class="logout-btn" style="background: #999; cursor: not-allowed;" disabled>Pending</button>
                 {% else %}
@@ -72,30 +72,51 @@
                 {% endif %}
             </form>
             {% endif %}
-        </div>
 
-        {% if is_owner %}
-        <!-- Owner Actions grid -->
-        <div class="features" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 20px;">
-            <a href="{% url 'public-author-profile-edit-page' author.id %}"
-                style="text-decoration: none; color: inherit;">
-                <div class="feature-card" style="text-align: center; cursor: pointer;">
-                    <h3>🛠 Edit Profile</h3>
-                </div>
-            </a>
-            <a href="{% url 'public-author-post-create-page' author.id %}"
-                style="text-decoration: none; color: inherit;">
-                <div class="feature-card" style="text-align: center; cursor: pointer;">
-                    <h3>📝 Create Post</h3>
-                </div>
-            </a>
-            <a href="{% url 'follow-requests-page' author.id %}" style="text-decoration: none; color: inherit;">
-                <div class="feature-card" style="text-align: center; cursor: pointer;">
-                    <h3>👥 Follow Requests</h3>
-                </div>
-            </a>
+            {% if is_owner %}
+            <div
+                style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-top: 15px; width: 100%; border-top: 1px solid #eaeaea; padding-top: 20px;">
+                <a href="{% url 'profile_followers' %}" style="text-decoration: none; color: inherit;">
+                    <div class="feature-card"
+                        style="padding: 15px; text-align: center; cursor: pointer; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <h4 style="margin: 0; color: #667eea; font-weight: bold;">👥 Followers</h4>
+                    </div>
+                </a>
+                <a href="{% url 'profile_following' %}" style="text-decoration: none; color: inherit;">
+                    <div class="feature-card"
+                        style="padding: 15px; text-align: center; cursor: pointer; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <h4 style="margin: 0; color: #667eea; font-weight: bold;">👥 Following</h4>
+                    </div>
+                </a>
+                <a href="{% url 'profile_friends' %}" style="text-decoration: none; color: inherit;">
+                    <div class="feature-card"
+                        style="padding: 15px; text-align: center; cursor: pointer; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <h4 style="margin: 0; color: #667eea; font-weight: bold;">🤝 Friends</h4>
+                    </div>
+                </a>
+                <a href="{% url 'public-author-profile-edit-page' author.id %}"
+                    style="text-decoration: none; color: inherit;">
+                    <div class="feature-card"
+                        style="padding: 15px; text-align: center; cursor: pointer; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <h4 style="margin: 0; color: #667eea; font-weight: bold;">🛠 Edit Profile</h4>
+                    </div>
+                </a>
+                <a href="{% url 'public-author-post-create-page' author.id %}"
+                    style="text-decoration: none; color: inherit;">
+                    <div class="feature-card"
+                        style="padding: 15px; text-align: center; cursor: pointer; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <h4 style="margin: 0; color: #667eea; font-weight: bold;">📝 Create Post</h4>
+                    </div>
+                </a>
+                <a href="{% url 'follow-requests-page' author.id %}" style="text-decoration: none; color: inherit;">
+                    <div class="feature-card"
+                        style="padding: 15px; text-align: center; cursor: pointer; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <h4 style="margin: 0; color: #667eea; font-weight: bold;">👥 Follow Requests</h4>
+                    </div>
+                </a>
+            </div>
+            {% endif %}
         </div>
-        {% endif %}
 
         <!-- Posts Feed Section -->
         <div class="feed-container">
@@ -106,7 +127,10 @@
                 <h3 style="margin-top: 0; color: #333;">{{ entry.title }}</h3>
                 <p>{{ entry.content }}</p>
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
-                    <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
+                    <div style="display: flex; flex-direction: column; gap: 5px;">
+                        <small style="color: #666;">Published: {{ entry.published_at|date:"F j, Y, g:i a" }}</small>
+                        <small style="color: #666;"><strong>{{ entry.like_count }} {{ entry.like_count|pluralize:"like,likes" }}</strong></small>
+                    </div>
 
                     {% if is_owner %}
                     <div style="display: flex; gap: 10px;">
