@@ -1,4 +1,5 @@
 {% load static %}
+{% load markdown_extras %}
 <!DOCTYPE html>
 <html lang="en">
 
@@ -61,6 +62,14 @@
             {% endif %}
 
             <h1 style="margin-bottom: 5px;">{{ author.display_name }}</h1>
+
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <h1 style="margin-bottom: 5px;">{{ author.display_name }}</h1>
+                <!-- Friend badge -->
+                {% if is_friend %}
+                    <span class="friend-badge">🤝 Friend</span>
+                {% endif %}
+            </div>
 
             {% if author.description %}
             <p style="max-width: 600px; margin: 0 auto;">{{ author.description }}</p>
@@ -143,10 +152,9 @@
             <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
                 <h3 style="margin-top: 0; color: #333;">{{ entry.title }}</h3>
                 {% if entry.content_type == "text/markdown" %}
-                {% load markdownify %}
-                <div>{{ entry.content|markdownify|safe }}</div>
+                    <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
                 {% else %}
-                <p style="white-space: pre-wrap;">{{ entry.content }}</p>
+                    <p>{{ entry.content }}</p>
                 {% endif %}
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
                     <div style="display: flex; flex-direction: column; gap: 5px;">

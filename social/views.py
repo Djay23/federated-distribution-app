@@ -799,6 +799,18 @@ def author_profile_page(request, author_id):
     author = get_object_or_404(Author, id=author_id)
     is_owner = request.user.is_authenticated and author.user_id == request.user.id
 
+    is_friend = False
+    if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
+        current_author = request.user.author_profile
+        #check if mutual
+        follows_them = FollowRequest.objects.filter(
+            actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
+        ).exists()
+        they_follow_us = FollowRequest.objects.filter(
+            actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
+        ).exists()
+        is_friend = follows_them and they_follow_us
+
     if is_owner:
         entries = (
             author.entries
@@ -807,8 +819,17 @@ def author_profile_page(request, author_id):
             .order_by("-published_at")
         )
     else:
-        #only show public entries on public profile
-        entries = (author.entries.filter(visibility=EntryVisibility.PUBLIC).annotate(like_count=Count('likes')).order_by("-published_at"))
+        if is_friend:
+            # friends see public + friends-only
+            entries = author.entries.filter(
+                Q(visibility=EntryVisibility.PUBLIC) |
+                Q(visibility=EntryVisibility.FRIENDS_ONLY)
+            ).exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
+        else:
+            # only see public
+            entries = author.entries.filter(
+                visibility=EntryVisibility.PUBLIC
+            ).exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
 
     follow_status = None
     if request.user.is_authenticated and not is_owner:
@@ -827,10 +848,10 @@ def author_profile_page(request, author_id):
             "author": author,
             "entries": entries,
             "is_owner": is_owner,
+            "is_friend": is_friend,
             "follow_request": follow_status
         },
     )
-
 
 @login_required
 def author_profile_edit_page(request, author_id):
