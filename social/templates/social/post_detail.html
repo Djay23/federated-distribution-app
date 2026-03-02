@@ -46,8 +46,7 @@
                     <div class="post-card-author">
                         <a href="{% url 'public-author-profile-page' entry.author.id %}"
                             class="post-card-displayname">{{ entry.author.display_name|default:"Unknown author" }}</a>
-                        <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {% if
-                            entry.published_at %}{{ entry.published_at|timesince }} ago{% else %}just now{% endif %}
+                        <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {% if entry.published_at %}{{ entry.published_at|timesince }} ago{% else %}just now{% endif %}
                         </span>
                     </div>
                 </div>
