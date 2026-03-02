@@ -22,8 +22,7 @@
     {% for entry in entries %}
     <div class="entry-card">
         <h3>{{ entry.title }}</h3>
-        <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{
-                entry.author.display_name }}</a></p>
+        <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{entry.author.display_name }}</a></p>
 
         {% if entry.content_type == "text/markdown" %}
         {% load markdownify %}
