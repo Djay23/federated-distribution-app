@@ -13,8 +13,7 @@
     <nav class="navbar">
         <div class="nav-container">
             <div style="grid-column: 1;">
-                <a href="{% url 'public-author-profile-page' author.id %}" class="accent-btn nav-back-btn">&larr; Back
-                    to Profile</a>
+                <a href="{{ back_url|default:'/home/' }}" class="accent-btn nav-back-btn">&larr; Back</a>
             </div>
             <div class="nav-brand">Social Distribution</div>
             <div class="nav-user">

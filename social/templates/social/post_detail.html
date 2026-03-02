@@ -44,8 +44,10 @@
                         {% endif %}
                     </div>
                     <div class="post-card-author">
-                        <a href="{% url 'public-author-profile-page' author.id %}" class="post-card-displayname">{{ author.display_name }}</a>
-                        <span class="post-card-meta">@{{ author.user.username|default:"remote" }} · {{ entry.published_at|timesince }} ago</span>
+                        <a href="{% url 'public-author-profile-page' author.id %}" class="post-card-displayname">{{
+                            author.display_name }}</a>
+                        <span class="post-card-meta">@{{ author.user.username|default:"remote" }} · {{
+                            entry.published_at|timesince }} ago</span>
                     </div>
                 </div>
 
@@ -76,7 +78,8 @@
                 <div class="post-card-actions">
                     <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
                     {% if entry.visibility == "PUBLIC" or entry.visibility == "UNLISTED" %}
-                    <button class="post-action-btn share" onclick="sharePost(window.location.href)" type="button">🔗 Share</button>
+                    <button class="post-action-btn share" onclick="sharePost(window.location.href)" type="button">🔗
+                        Share</button>
                     {% endif %}
                 </div>
             </div>
@@ -84,16 +87,18 @@
     </div>
 
     <!-- Share toast -->
-    <div id="share-toast" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:9999;">Link copied to clipboard!</div>
+    <div id="share-toast"
+        style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:9999;">
+        Link copied to clipboard!</div>
 
     <script>
-    function sharePost(url) {
-        navigator.clipboard.writeText(url).then(function() {
-            var toast = document.getElementById('share-toast');
-            toast.style.display = 'block';
-            setTimeout(function() { toast.style.display = 'none'; }, 2000);
-        });
-    }
+        function sharePost(url) {
+            navigator.clipboard.writeText(url).then(function () {
+                var toast = document.getElementById('share-toast');
+                toast.style.display = 'block';
+                setTimeout(function () { toast.style.display = 'none'; }, 2000);
+            });
+        }
     </script>
 </body>
 
