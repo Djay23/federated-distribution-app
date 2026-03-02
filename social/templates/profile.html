@@ -131,7 +131,7 @@
             <h2>{{ is_owner|yesno:"Your Posts,Public Posts" }}</h2>
 
             {% for entry in entries %}
-            <div class="post-card" onclick="window.location='{% url 'entry-detail-page' entry.author.id entry.serial %}'" style="cursor: pointer;">
+            <div class="post-card" onclick="window.location='{% url "entry-detail-page" entry.author.id entry.serial %}'" style="cursor: pointer;">
                 <div class="post-card-header">
                     <div class="post-card-avatar">
                         {% if entry.author.profile_image %}
@@ -141,7 +141,7 @@
                         {% endif %}
                     </div>
                     <div class="post-card-author">
-                        <a href="{% url 'public-author-profile-page' entry.author.id %}" class="post-card-displayname">{{ entry.author.display_name }}</a>
+                        <a href="{% url 'public-author-profile-page' entry.author.id %}" class="post-card-displayname" onclick="event.stopPropagation()">{{ entry.author.display_name }}</a>
                         <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {{ entry.published_at|timesince }} ago</span>
                     </div>
                 </div>
@@ -189,7 +189,7 @@
                     {% endif %}
 
                     {% if entry.visibility == "PUBLIC" or entry.visibility == "UNLISTED" %}
-                    <button class="post-action-btn share" onclick="sharePost('{{ request.scheme }}://{{ request.get_host }}{% url 'entry-detail-page' entry.author.id entry.serial %}')" type="button">🔗 Share</button>
+                    <button class="post-action-btn share" onclick="sharePost('{{ request.scheme }}://{{ request.get_host }}{% url "entry-detail-page" entry.author.id entry.serial %}')" type="button">🔗 Share</button>
                     {% endif %}
                 </div>
             </div>
