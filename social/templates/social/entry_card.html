@@ -12,6 +12,23 @@
             <a href="{% url 'public-author-profile-page' entry.author.id %}" class="post-card-displayname">{{ entry.author.display_name }}</a>
             <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {{ entry.published_at|timesince }} ago</span>
         </div>
+
+        <div style="margin-left: auto; display: flex; align-items: center;">
+            {% if entry.visibility == 'PUBLIC' %}
+                <span style="background: #e3f2fd; color: #1976d2; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
+                    🌍 Public
+                </span>
+            {% elif entry.visibility == 'UNLISTED' %}
+                <span style="background: #fff3e0; color: #f57c00; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
+                    🔗 Unlisted
+                </span>
+            {% elif entry.visibility == 'FRIENDS_ONLY' %}
+                <span style="background: #f3e5f5; color: #7b1fa2; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
+                    🔒 Friends Only
+                </span>
+            {% endif %}
+        </div>
+        
     </div>
 
     {% if entry.title %}
