@@ -176,8 +176,7 @@
                     <form method="POST" action="{% url 'unlike-entry' author.id entry.serial %}"
                         style="display: inline;">
                         {% csrf_token %}
-                        <button type="submit" class="post-action-btn" style="color: #e0245e; cursor: pointer;">❤️ {{
-                            entry.like_count }} like{{ entry.like_count|pluralize }}</button>
+                        <button type="submit" class="post-action-btn" style="color: #e0245e; cursor: pointer;">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</button>
                     </form>
                     {% else %}
                     <form method="POST" action="{% url 'like-entry' author.id entry.serial %}" style="display: inline;">
