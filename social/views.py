@@ -112,9 +112,34 @@ class EntryViewSet(viewsets.ModelViewSet):
         author = get_object_or_404(Author, id=author_id) #query author table and find author that matches id
         entries = author.entries.exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
 
-        if not request.user.is_authenticated or author.user_id != request.user.id:
-            entries = entries.filter(visibility=EntryVisibility.PUBLIC)
-
+        is_owner = request.user.is_authenticated and hasattr(request.user, 'author_profile') and request.user.author_profile.id == author.id
+    
+        if is_owner:
+            # owner sees all entries
+            entries = entries.all()
+        else:
+            # For non-owners, check if they are a friend
+            is_friend = False
+            if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
+                current_author = request.user.author_profile
+                # check mutual follow (both accepted)
+                follows_them = FollowRequest.objects.filter(
+                    actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
+                ).exists()
+                they_follow_us = FollowRequest.objects.filter(
+                    actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
+                ).exists()
+                is_friend = follows_them and they_follow_us
+            
+            if is_friend:
+                # friends see public and friends only
+                entries = entries.filter(
+                    Q(visibility=EntryVisibility.PUBLIC) |
+                    Q(visibility=EntryVisibility.FRIENDS_ONLY)
+                )
+            else:
+                # non-friends only see public
+                entries = entries.filter(visibility=EntryVisibility.PUBLIC)
         serializer = EntrySerializer(entries, many=True)
         return Response(serializer.data)
 
