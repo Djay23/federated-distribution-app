@@ -3,6 +3,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.contrib.auth.models import User
 from social.models import Author, FollowRequest
+from unittest import skip
 
 class InboxAPITests(TestCase):
     def setUp(self):
@@ -85,3 +86,55 @@ class InboxAPITests(TestCase):
         #check for deletion or marked as rejected
         req.refresh_from_db()
         self.assertEqual(req.status, FollowRequest.Status.REJECTED)
+
+    @skip("Pending implementation")
+    def test_inbox_receives_follow_activity(self):
+        """US/36: API must create a FollowRequest when a Follow JSON is POSTed to the inbox"""
+        url = f"/api/authors/{self.alice.id}/inbox/" 
+        
+        follow_data = {
+            "type": "Follow",
+            "summary": "Bob wants to follow Alice",
+            "actor": self.bob.fqid,
+            "object": self.alice.fqid
+        }
+        
+        self.client.force_login(self.bob_user)
+        response = self.client.post(
+            url, 
+            data=json.dumps(follow_data), 
+            content_type="application/json"
+        )
+        
+        self.assertEqual(response.status_code, 201)
+        
+        #Verify The relationship is actually formed in the DB
+        self.assertTrue(FollowRequest.objects.filter(
+            actor=self.bob, 
+            object=self.alice
+        ).exists())
+        
+        #Verify it is initially PENDING
+        req = FollowRequest.objects.get(actor=self.bob, object=self.alice)
+        self.assertEqual(req.status, FollowRequest.Status.PENDING)
+    
+    @skip("Pending implementation")
+    def test_inbox_requires_auth(self):
+        """Unauthenticated users cannot send follows to the inbox"""
+        url = f"/api/authors/{self.alice.id}/inbox/"
+        data = {"type": "Follow", "actor": self.bob.fqid, "object": self.alice.fqid}
+        
+        response = self.client.post(url, data=json.dumps(data), content_type="application/json")
+        
+        self.assertIn(response.status_code, [401, 403])
+
+    @skip("Pending implementation")
+    def test_inbox_rejects_malformed_follow(self):
+        """API should reject JSON missing the 'actor' or 'object'"""
+        url = f"/api/authors/{self.alice.id}/inbox/"
+        bad_data = {"type": "Follow"}
+        
+        self.client.force_login(self.bob_user)
+        response = self.client.post(url, data=json.dumps(bad_data), content_type="application/json")
+        
+        self.assertEqual(response.status_code, 400)
