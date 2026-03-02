@@ -1112,6 +1112,9 @@ def follow_author(request, author_id):
                     msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
                     status=FollowRequest.Status.PENDING
                 )
+            elif exisiting.status == FollowRequest.Status.REJECTED:
+                exisiting.delete()
+
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
 @login_required
