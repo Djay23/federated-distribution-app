@@ -898,9 +898,18 @@ def entry_detail_page(request, author_id, serial):
             if not (follows_them and they_follow_us):
                 return HttpResponseForbidden("You do not have permission to view this post.")
 
+    back_url = request.GET.get("next")
+    if not back_url or not url_has_allowed_host_and_scheme(
+        url=back_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        back_url = reverse("public-author-profile-page", kwargs={"author_id": author.id})
+
     return render(request, "social/post_detail.html", {
         "entry": entry,
         "author": author,
+        "back_url": back_url,
     })
 
 

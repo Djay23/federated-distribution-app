@@ -131,7 +131,8 @@
             <h2>{{ is_owner|yesno:"Your Posts,Public Posts" }}</h2>
 
             {% for entry in entries %}
-            <div class="post-card" data-detail-url="{% url 'entry-detail-page' entry.author.id entry.serial %}"
+            <div class="post-card"
+                data-detail-url="{% url 'entry-detail-page' entry.author.id entry.serial %}?next={{ request.path|urlencode }}"
                 onclick="window.location=this.dataset.detailUrl" style="cursor: pointer;">
                 <div class="post-card-header">
                     <div class="post-card-avatar">
@@ -144,14 +145,17 @@
                     <div class="post-card-author">
                         <a href="{% url 'public-author-profile-page' entry.author.id %}" class="post-card-displayname"
                             onclick="event.stopPropagation()">{{ entry.author.display_name }}</a>
-                        <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {{
-                            entry.published_at|timesince }} ago</span>
+                        <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {% if
+                            entry.published_at %}{{ entry.published_at|timesince }} ago{% else %}just now{% endif
+                            %}</span>
                     </div>
                 </div>
 
                 {% if entry.title %}
                 <div class="post-card-title">
-                    <a href="{% url 'entry-detail-page' entry.author.id entry.serial %}">{{ entry.title }}</a>
+                    <a
+                        href="{% url 'entry-detail-page' entry.author.id entry.serial %}?next={{ request.path|urlencode }}">{{
+                        entry.title }}</a>
                 </div>
                 {% endif %}
 

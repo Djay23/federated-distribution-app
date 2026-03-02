@@ -1,5 +1,7 @@
 {% load markdownify %}
-<div class="post-card" onclick="window.location='{% url 'entry-detail-page' entry.author.id entry.serial %}'" style="cursor: pointer;">
+<div class="post-card"
+    onclick="window.location='{% url 'entry-detail-page' entry.author.id entry.serial %}?next={{ request.path|urlencode }}'"
+    style="cursor: pointer;">
     <div class="post-card-header">
         <div class="post-card-avatar">
             {% if entry.author.profile_image %}
@@ -9,31 +11,37 @@
             {% endif %}
         </div>
         <div class="post-card-author">
-            <a href="{% url 'public-author-profile-page' entry.author.id %}" class="post-card-displayname">{{ entry.author.display_name }}</a>
-            <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {{ entry.published_at|timesince }} ago</span>
+            <a href="{% url 'public-author-profile-page' entry.author.id %}" class="post-card-displayname">{{
+                entry.author.display_name }}</a>
+            <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {{
+                entry.published_at|timesince }} ago</span>
         </div>
 
         <div style="margin-left: auto; display: flex; align-items: center;">
             {% if entry.visibility == 'PUBLIC' %}
-                <span style="background: #e3f2fd; color: #1976d2; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
-                    🌍 Public
-                </span>
+            <span
+                style="background: #e3f2fd; color: #1976d2; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
+                🌍 Public
+            </span>
             {% elif entry.visibility == 'UNLISTED' %}
-                <span style="background: #fff3e0; color: #f57c00; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
-                    🔗 Unlisted
-                </span>
+            <span
+                style="background: #fff3e0; color: #f57c00; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
+                🔗 Unlisted
+            </span>
             {% elif entry.visibility == 'FRIENDS_ONLY' %}
-                <span style="background: #f3e5f5; color: #7b1fa2; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
-                    🔒 Friends Only
-                </span>
+            <span
+                style="background: #f3e5f5; color: #7b1fa2; padding: 3px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">
+                🔒 Friends Only
+            </span>
             {% endif %}
         </div>
-        
+
     </div>
 
     {% if entry.title %}
     <div class="post-card-title">
-        <a href="{% url 'entry-detail-page' entry.author.id entry.serial %}">{{ entry.title }}</a>
+        <a href="{% url 'entry-detail-page' entry.author.id entry.serial %}?next={{ request.path|urlencode }}">{{
+            entry.title }}</a>
     </div>
     {% endif %}
 
@@ -53,23 +61,27 @@
 
     <div class="post-card-actions" onclick="event.stopPropagation()">
         {% if request.user.is_authenticated %}
-            {% if entry.id in liked_entry_ids %}
-            <form method="POST" action="{% url 'unlike-entry' entry.author.id entry.serial %}" style="display: inline;">
-                {% csrf_token %}
-                <button type="submit" class="post-action-btn" style="color: #e0245e; cursor: pointer;">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</button>
-            </form>
-            {% else %}
-            <form method="POST" action="{% url 'like-entry' entry.author.id entry.serial %}" style="display: inline;">
-                {% csrf_token %}
-<button type="submit" class="post-action-btn" style="cursor: pointer;">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</button>
-            </form>
-            {% endif %}
+        {% if entry.id in liked_entry_ids %}
+        <form method="POST" action="{% url 'unlike-entry' entry.author.id entry.serial %}" style="display: inline;">
+            {% csrf_token %}
+            <button type="submit" class="post-action-btn" style="color: #e0245e; cursor: pointer;">❤️ {{
+                entry.like_count }} like{{ entry.like_count|pluralize }}</button>
+        </form>
         {% else %}
-            <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
+        <form method="POST" action="{% url 'like-entry' entry.author.id entry.serial %}" style="display: inline;">
+            {% csrf_token %}
+            <button type="submit" class="post-action-btn" style="cursor: pointer;">❤️ {{ entry.like_count }} like{{
+                entry.like_count|pluralize }}</button>
+        </form>
+        {% endif %}
+        {% else %}
+        <span class="post-action-btn">❤️ {{ entry.like_count }} like{{ entry.like_count|pluralize }}</span>
         {% endif %}
 
         {% if entry.visibility == "PUBLIC" or entry.visibility == "UNLISTED" %}
-        <button class="post-action-btn share" onclick="sharePost('{{ request.scheme }}://{{ request.get_host }}{% url 'entry-detail-page' entry.author.id entry.serial %}')" type="button">🔗 Share</button>
+        <button class="post-action-btn share"
+            onclick="sharePost('{{ request.scheme }}://{{ request.get_host }}{% url 'entry-detail-page' entry.author.id entry.serial %}')"
+            type="button">🔗 Share</button>
         {% endif %}
     </div>
 </div>

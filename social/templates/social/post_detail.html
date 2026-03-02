@@ -6,7 +6,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ entry.title|default:"Post" }} – {{ author.display_name }}</title>
+    <title>{{ entry.title|default:"Post" }} – {{ entry.author.display_name|default:"Unknown author" }}</title>
     <link rel="stylesheet" href="{% static 'css/home.css' %}">
 </head>
 
@@ -14,9 +14,9 @@
     <nav class="navbar">
         <div class="nav-container">
             <div style="grid-column: 1;">
-                <a href="{% url 'public-author-profile-page' author.id %}" class="accent-btn"
+                <a href="{{ back_url|default:'/' }}" class="accent-btn"
                     style="background: rgba(255,255,255,0.2); color: white; display: inline-flex; height: 35px; align-items: center; border: 1px solid rgba(255,255,255,0.4); text-decoration: none;">&larr;
-                    Back to Profile</a>
+                    Back</a>
             </div>
             <div class="nav-brand">Social Distribution</div>
             <div class="nav-user">
@@ -37,17 +37,18 @@
             <div class="post-card post-card-detail">
                 <div class="post-card-header">
                     <div class="post-card-avatar">
-                        {% if author.profile_image %}
-                        <img src="{{ author.profile_image }}" alt="">
+                        {% if entry.author.profile_image %}
+                        <img src="{{ entry.author.profile_image }}" alt="">
                         {% else %}
-                        {{ author.display_name|first|upper }}
+                        {{ entry.author.display_name|default:"U"|first|upper }}
                         {% endif %}
                     </div>
                     <div class="post-card-author">
-                        <a href="{% url 'public-author-profile-page' author.id %}" class="post-card-displayname">{{
-                            author.display_name }}</a>
-                        <span class="post-card-meta">@{{ author.user.username|default:"remote" }} · {{
-                            entry.published_at|timesince }} ago</span>
+                        <a href="{% url 'public-author-profile-page' entry.author.id %}"
+                            class="post-card-displayname">{{ entry.author.display_name|default:"Unknown author" }}</a>
+                        <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {% if
+                            entry.published_at %}{{ entry.published_at|timesince }} ago{% else %}just now{% endif %}
+                        </span>
                     </div>
                 </div>
 
@@ -72,7 +73,7 @@
                 {% endif %}
 
                 <div style="padding: 8px 16px; color: #888; font-size: 13px; border-top: 1px solid #eee;">
-                    {{ entry.published_at|date:"F j, Y, g:i a" }}
+                    {% if entry.published_at %}{{ entry.published_at|date:"F j, Y, g:i a" }}{% else %}just now{% endif%}
                 </div>
 
                 <div class="post-card-actions">
