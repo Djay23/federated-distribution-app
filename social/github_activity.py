@@ -2,6 +2,7 @@ import requests
 from django.utils import timezone
 from datetime import timedelta
 from .models import Entry, EntryVisibility, EntryContentType
+from datetime import datetime
 
 GITHUB_EVENTS_URL = "https://api.github.com/users/{username}/events/public"
 
@@ -31,29 +32,33 @@ def event_to_entry_fields(event: dict) -> tuple[str, str]:
     if etype == "PushEvent":
         commits = payload.get("commits", [])
         count = len(commits)
-        title = f"Pushed {count} commit{'s' if count != 1 else ''}"
-        content = f"Pushed {count} commit{'s' if count != 1 else ''} to {repo}.\n\n"
-        for c in commits[:3]:
-            content += f"- {c.get('message', '').strip()}\n" #message is the commit message
+        if count == 0:
+            title = "Updated a repository"
+            content = f"Updated a repository named {repo}."
+        else:
+            title = f"Pushed {count} commit{'s' if count != 1 else ''}"
+            content = f"Pushed {count} commit{'s' if count != 1 else ''} to a repo named {repo}.\n\n"
+            for c in commits[:3]:
+                content += f"- {c.get('message', '').strip()}\n" #message is the commit message
 
     elif etype == "PullRequestEvent":
         action = payload.get("action", "updated")
         pr = payload.get("pull_request") or {}
         title = f"{action.capitalize()} a pull request"
-        content = f"{action.capitalize()} PR \"{pr.get('title', '')}\" in {repo}."
+        content = f"{action.capitalize()} PR \"{pr.get('title', '')}\" in a repo named {repo}."
 
     elif etype == "IssuesEvent":
         action = payload.get("action", "updated")
         issue = payload.get("issue") or {}
         title = f"{action.capitalize()} an issue"
-        content = f"{action.capitalize()} issue \"{issue.get('title', '')}\" in {repo}."
+        content = f"{action.capitalize()} issue \"{issue.get('title', '')}\" in a repo named {repo}."
 
     elif etype == "IssueCommentEvent":
         issue = payload.get("issue") or {}
         comment = payload.get("comment") or {}
         title = "Commented on an issue"
         content = (
-            f"Commented on \"{issue.get('title', '')}\" in {repo}.\n\n"
+            f"Commented on the issue titled \"{issue.get('title', '')}\" in a repo named {repo}.\n\n"
             f"Comment preview:\n"
             f"{(comment.get('body') or '')[:200]}"
         )
@@ -66,14 +71,15 @@ def event_to_entry_fields(event: dict) -> tuple[str, str]:
             content = f"Created {ref_type} \"{ref}\" in {repo}."
         else:
             title = f"Created a {ref_type}"
-            content = f"Created a new {ref_type} in {repo}."
+            content = f"Created a new {ref_type} in a repo named {repo}."
 
     else:
         title = f"GitHub: {etype}"
-        content = f"{etype} occurred in {repo}."
+        content = f"{etype} occurred in a repository named {repo}."
 
     if created_at:
-        content += f"\n\nAt: {created_at}"
+        formatted_time = format_github_time_local(created_at)
+        content += f"\n{formatted_time}"
 
     return title, content
 
@@ -135,3 +141,18 @@ def import_github_activity_for_author(author, limit: int = 5, throttle_minutes: 
     author.save(update_fields=["last_github_sync"])
 
     return created
+
+def format_github_time_local(iso_str: str) -> str:
+    try:
+        #parsing github ISO format
+        dt = datetime.strptime(iso_str, "%Y-%m-%dT%H:%M:%SZ")
+
+        #setting the timzone to UTC as github times are in UTC
+        dt = dt.replace(tzinfo=timezone.utc)
+
+        #now convert to local timezone
+        local_dt = timezone.localtime(dt)
+
+        return local_dt.strftime("At %-I:%M %p on %B %-d, %Y")
+    except Exception:
+        return f"At {iso_str}"
