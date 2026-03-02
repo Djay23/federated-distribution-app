@@ -69,8 +69,6 @@ class FollowRequestModelTests(TestCase):
             status=status,
         )
 
-    # --- Your original tests (unchanged) ---
-
     def test_create_follow_request(self):
         """US/39: Verify follow requests can be created with PENDING status"""
         req = FollowRequest.objects.create(actor=self.bob, object=self.alice)
@@ -110,21 +108,18 @@ class FollowRequestModelTests(TestCase):
         self.assertEqual(FollowRequest.objects.count(), 0)
 
     def test_resending_rejected_request_logic(self):
-        """Verify behaviour when a user tries to follow after being Rejected"""
-        req = FollowRequest.objects.create(
+        """Verify behaviour when a user tries to follow after being Rejected. Should be able to resend a request"""
+        FollowRequest.objects.create(
             actor=self.bob, 
             object=self.alice, 
             status=FollowRequest.Status.REJECTED
         )
         
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                FollowRequest.objects.create(actor=self.bob, object=self.alice)
+        self.client.force_login(self.bob_user)
+        self.client.post(reverse("follow-author", kwargs={"author_id": self.alice.id}))
 
-        req.status = FollowRequest.Status.PENDING
-        req.save()
         self.assertEqual(FollowRequest.objects.filter(actor=self.bob, object=self.alice).count(), 1)
-        self.assertEqual(FollowRequest.objects.get(id=req.id).status, FollowRequest.Status.PENDING)
+        self.assertEqual(FollowRequest.objects.get(actor=self.bob, object=self.alice).status, FollowRequest.Status.PENDING)
 
     def test_remote_author_follow_request(self):
         """Verify a local author can follow a remote author record"""
