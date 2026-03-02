@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from rest_framework.test import APITestCase
 from rest_framework import status
 
-from .models import Author, Entry, EntryContentType, EntryVisibility, FollowRequest
+from social.models import Author, Entry, EntryContentType, EntryVisibility, FollowRequest
 
 
 class EntryViewSetAPITests(APITestCase):
@@ -10,16 +10,18 @@ class EntryViewSetAPITests(APITestCase):
         self.owner_user = User.objects.create_user(username="owner", password="pass123")
         self.other_user = User.objects.create_user(username="other", password="pass123")
 
-        self.owner_author = Author.objects.create(
-            user=self.owner_user,
-            display_name="Owner",
-            is_local=True,
-        )
-        self.other_author = Author.objects.create(
-            user=self.other_user,
-            display_name="Other",
-            is_local=True,
-        )
+        # Signal already created these Author rows
+        self.owner_author = Author.objects.get(user=self.owner_user)
+        self.owner_author.display_name = "Owner"
+        if hasattr(self.owner_author, "is_local"):
+            self.owner_author.is_local = True
+        self.owner_author.save()
+
+        self.other_author = Author.objects.get(user=self.other_user)
+        self.other_author.display_name = "Other"
+        if hasattr(self.other_author, "is_local"):
+            self.other_author.is_local = True
+        self.other_author.save()
 
         self.public_entry = Entry.objects.create(
             fqid=f"http://localhost/api/authors/{self.owner_author.id}/posts/public-1",
@@ -187,16 +189,21 @@ class CommentViewSetAPITests(APITestCase):
         self.user1 = User.objects.create_user(username="user1", password="pass123")
         self.user2 = User.objects.create_user(username="user2", password="pass123")
 
-        self.author1 = Author.objects.create(
+        self.author1, _ = Author.objects.get_or_create(
             user=self.user1,
-            display_name="Author 1",
-            is_local=True,
+            defaults={"display_name": "Author 1", "is_local": True},
         )
-        self.author2 = Author.objects.create(
-            user=self.user2,
-            display_name="Author 2",
-            is_local=True,
+        self.author1.display_name = "Author 1"
+        self.author1.is_local = True
+        self.author1.save()
+
+        self.author2, _ = Author.objects.get_or_create(
+        user=self.user2,
+        defaults={"display_name": "Author 2", "is_local": True},
         )
+        self.author2.display_name = "Author 2"
+        self.author2.is_local = True
+        self.author2.save()
 
         self.entry = Entry.objects.create(
             fqid=f"http://localhost/api/authors/{self.author1.id}/posts/entry-1",
@@ -209,7 +216,7 @@ class CommentViewSetAPITests(APITestCase):
         )
 
     def test_list_comments(self):
-        from .models import Comment
+        from social.models import Comment
         Comment.objects.create(
             fqid="http://localhost/c1",
             author=self.author2,
@@ -247,7 +254,7 @@ class CommentViewSetAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_update_comment_owner_succeeds(self):
-        from .models import Comment
+        from social.models import Comment
         comment = Comment.objects.create(
             fqid="http://localhost/c1",
             author=self.author2,
@@ -267,7 +274,7 @@ class CommentViewSetAPITests(APITestCase):
         self.assertEqual(response.data["content"], "Updated comment")
 
     def test_delete_comment_owner_soft_deletes(self):
-        from .models import Comment
+        from social.models import Comment
         comment = Comment.objects.create(
             fqid="http://localhost/c1",
             author=self.author2,
@@ -290,16 +297,21 @@ class EntryLikeViewSetAPITests(APITestCase):
         self.user1 = User.objects.create_user(username="user1", password="pass123")
         self.user2 = User.objects.create_user(username="user2", password="pass123")
 
-        self.author1 = Author.objects.create(
+        self.author1, _ = Author.objects.get_or_create(
             user=self.user1,
-            display_name="Author 1",
-            is_local=True,
+            defaults={"display_name": "Author 1", "is_local": True},
         )
-        self.author2 = Author.objects.create(
+        self.author1.display_name = "Author 1"
+        self.author1.is_local = True
+        self.author1.save()
+
+        self.author2, _ = Author.objects.get_or_create(
             user=self.user2,
-            display_name="Author 2",
-            is_local=True,
+            defaults={"display_name": "Author 2", "is_local": True},
         )
+        self.author2.display_name = "Author 2"
+        self.author2.is_local = True
+        self.author2.save()
 
         self.entry = Entry.objects.create(
             fqid=f"http://localhost/api/authors/{self.author1.id}/posts/entry-1",
@@ -312,7 +324,7 @@ class EntryLikeViewSetAPITests(APITestCase):
         )
 
     def test_list_likes(self):
-        from .models import EntryLike
+        from social.models import EntryLike
         EntryLike.objects.create(
             fqid="http://localhost/like1",
             entry=self.entry,
@@ -341,7 +353,7 @@ class EntryLikeViewSetAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_create_duplicate_like_fails(self):
-        from .models import EntryLike
+        from social.models import EntryLike
         EntryLike.objects.create(
             fqid="http://localhost/like1",
             entry=self.entry,
@@ -355,7 +367,7 @@ class EntryLikeViewSetAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_delete_like(self):
-        from .models import EntryLike
+        from social.models import EntryLike
         like = EntryLike.objects.create(
             fqid="http://localhost/like1",
             entry=self.entry,
@@ -375,16 +387,17 @@ class FollowRequestViewSetAPITests(APITestCase):
         self.user1 = User.objects.create_user(username="user1", password="pass123")
         self.user2 = User.objects.create_user(username="user2", password="pass123")
 
-        self.author1 = Author.objects.create(
-            user=self.user1,
-            display_name="Author 1",
-            is_local=True,
-        )
-        self.author2 = Author.objects.create(
-            user=self.user2,
-            display_name="Author 2",
-            is_local=True,
-        )
+        self.author1 = Author.objects.get(user=self.user1)
+        self.author1.display_name = "Author 1"
+        if hasattr(self.author1, "is_local"):
+            self.author1.is_local = True
+        self.author1.save()
+
+        self.author2 = Author.objects.get(user=self.user2)
+        self.author2.display_name = "Author 2"
+        if hasattr(self.author2, "is_local"):
+            self.author2.is_local = True
+        self.author2.save()
 
     def test_create_follow_request(self):
         self.client.force_login(self.user1)
@@ -475,16 +488,17 @@ class FollowersViewSetAPITests(APITestCase):
         self.user1 = User.objects.create_user(username="user1", password="pass123")
         self.user2 = User.objects.create_user(username="user2", password="pass123")
 
-        self.author1 = Author.objects.create(
-            user=self.user1,
-            display_name="Author 1",
-            is_local=True,
-        )
-        self.author2 = Author.objects.create(
-            user=self.user2,
-            display_name="Author 2",
-            is_local=True,
-        )
+        self.author1 = Author.objects.get(user=self.user1)
+        self.author1.display_name = "Author 1"
+        if hasattr(self.author1, "is_local"):
+            self.author1.is_local = True
+        self.author1.save()
+
+        self.author2 = Author.objects.get(user=self.user2)
+        self.author2.display_name = "Author 2"
+        if hasattr(self.author2, "is_local"):
+            self.author2.is_local = True
+        self.author2.save()
 
     def test_list_followers(self):
         FollowRequest.objects.create(
@@ -543,11 +557,12 @@ class FollowersViewSetAPITests(APITestCase):
 class LikedViewSetAPITests(APITestCase):
     def setUp(self):
         self.user1 = User.objects.create_user(username="user1", password="pass123")
-        self.author1 = Author.objects.create(
-            user=self.user1,
-            display_name="Author 1",
-            is_local=True,
-        )
+
+        self.author1 = Author.objects.get(user=self.user1)
+        self.author1.display_name = "Author 1"
+        if hasattr(self.author1, "is_local"):
+            self.author1.is_local = True
+        self.author1.save()
 
         self.entry = Entry.objects.create(
             fqid=f"http://localhost/api/authors/{self.author1.id}/posts/entry-1",
@@ -560,7 +575,7 @@ class LikedViewSetAPITests(APITestCase):
         )
 
     def test_list_liked_entries_by_author(self):
-        from .models import EntryLike
+        from social.models import EntryLike
         EntryLike.objects.create(
             fqid="http://localhost/like1",
             entry=self.entry,

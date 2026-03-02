@@ -11,7 +11,14 @@ class HostedImageUploadTests(APITestCase):
     def setUp(self):
         # Create a user and an author profile
         self.user = User.objects.create_user(username="testuser", password="password")
-        self.author = Author.objects.create(user=self.user, display_name="Test Author")
+        self.author, _ = Author.objects.get_or_create(
+        user=self.user,
+        defaults={"display_name": "Test Author", "is_local": True},
+        )
+        self.author.display_name = "Test Author"
+        if hasattr(self.author, "is_local"):
+            self.author.is_local = True
+        self.author.save()
         
         # We need an image to upload
         file = io.BytesIO()

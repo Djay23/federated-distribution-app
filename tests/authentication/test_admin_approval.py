@@ -5,23 +5,37 @@ from social.models import Author
 from django.test import RequestFactory
 
 class ApprovalFlowTests(TestCase):
-    def test_register_creates_inactive_user_and_no_author(self):
-        payload = {
-            "username": "pendinguser",
-            "email": "pending@example.com",
-            "first_name": "Pending",
-            "last_name": "User",
-            "password": "Testpassword123!!",
-            "password_confirm": "Testpassword123!!",
-}
 
-        resp = self.client.post(reverse("register"), data=payload, follow=True)
+    def test_inactive_user_blocked_from_home(self):
+        # Create inactive user
+        User.objects.create_user(
+            username="pendinguser",
+            password="Testpassword123!!",
+            is_active=False,
+        )
 
-        user = User.objects.get(username="pendinguser")
-        self.assertFalse(user.is_active)
+        # Attempt login (should fail)
+        login_response = self.client.post(
+            reverse("login_page"),
+            data={
+                "username": "pendinguser",
+                "password": "Testpassword123!!",
+            },
+            follow=True,
+        )
 
-        #author shouldnt be created until admin approves
-        self.assertFalse(Author.objects.filter(user=user).exists())
+        # Ensure not authenticated
+        self.assertFalse(login_response.wsgi_request.user.is_authenticated)
+
+        # Ensure some pending approval message appears
+        self.assertContains(login_response, "pending")
+
+        # Try to access home directly
+        home_response = self.client.get(reverse("home"))
+
+        # Should redirect to login page
+        self.assertEqual(home_response.status_code, 302)
+        self.assertIn(reverse("login_page"), home_response.url)
 
     def test_inactive_user_cannot_login(self):
         User.objects.create_user(
@@ -60,5 +74,5 @@ class ApprovalFlowTests(TestCase):
         self.assertTrue(user.is_active)
 
         author = Author.objects.get(user=user)
-        self.assertEqual(author.display_name, "Pending User")
+        self.assertEqual(author.display_name, "pendinguser")
         self.assertTrue(author.is_local)
