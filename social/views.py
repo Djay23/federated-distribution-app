@@ -1000,7 +1000,6 @@ def author_post_create_page(request, author_id):
             base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             entry.serial = serial
             entry.author = author
-            entry.content_type = "text/markdown"
             if base:
                 entry.fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
             else:
