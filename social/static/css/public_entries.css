@@ -1,4 +1,12 @@
 /* Force markdown images to never overflow the box */
+:root {
+    --color-dark-teal: #074F57;
+    --color-cerulean: #077187;
+    --color-muted-teal: #74A57F;
+    --color-celadon: #9ECE9A;
+    --color-desert-sand: #E4C5AF;
+}
+
 div.entry-card img {
     max-width: 100% !important;
     height: auto !important;
@@ -11,8 +19,9 @@ div.entry-card img {
 div.entry-card {
     overflow: hidden;
     word-wrap: break-word;
-    border: 1px solid #ccc;
+    border: 1px solid var(--color-celadon);
     padding: 15px;
     margin: 15px 0;
-    border-radius: 5px;
+    border-radius: 8px;
+    background: #fff;
 }

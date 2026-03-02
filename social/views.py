@@ -13,6 +13,7 @@ from django.http import HttpResponseForbidden
 from django.urls import reverse
 from django.conf import settings
 from django.db.models import Q, Count
+from django.utils.http import url_has_allowed_host_and_scheme
 from urllib.parse import unquote
 from .github_activity import import_github_activity_for_author
 import uuid
@@ -111,9 +112,34 @@ class EntryViewSet(viewsets.ModelViewSet):
         author = get_object_or_404(Author, id=author_id) #query author table and find author that matches id
         entries = author.entries.exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
 
-        if not request.user.is_authenticated or author.user_id != request.user.id:
-            entries = entries.filter(visibility=EntryVisibility.PUBLIC)
-
+        is_owner = request.user.is_authenticated and hasattr(request.user, 'author_profile') and request.user.author_profile.id == author.id
+    
+        if is_owner:
+            # owner sees all entries
+            entries = entries.all()
+        else:
+            # For non-owners, check if they are a friend
+            is_friend = False
+            if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
+                current_author = request.user.author_profile
+                # check mutual follow (both accepted)
+                follows_them = FollowRequest.objects.filter(
+                    actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
+                ).exists()
+                they_follow_us = FollowRequest.objects.filter(
+                    actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
+                ).exists()
+                is_friend = follows_them and they_follow_us
+            
+            if is_friend:
+                # friends see public and friends only
+                entries = entries.filter(
+                    Q(visibility=EntryVisibility.PUBLIC) |
+                    Q(visibility=EntryVisibility.FRIENDS_ONLY)
+                )
+            else:
+                # non-friends only see public
+                entries = entries.filter(visibility=EntryVisibility.PUBLIC)
         serializer = EntrySerializer(entries, many=True)
         return Response(serializer.data)
 
@@ -897,9 +923,18 @@ def entry_detail_page(request, author_id, serial):
             if not (follows_them and they_follow_us):
                 return HttpResponseForbidden("You do not have permission to view this post.")
 
+    back_url = request.GET.get("next")
+    if not back_url or not url_has_allowed_host_and_scheme(
+        url=back_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        back_url = reverse("public-author-profile-page", kwargs={"author_id": author.id})
+
     return render(request, "social/post_detail.html", {
         "entry": entry,
         "author": author,
+        "back_url": back_url,
     })
 
 
@@ -941,6 +976,14 @@ def author_post_create_page(request, author_id):
     if author.user_id != request.user.id:
         return HttpResponseForbidden("You can only create posts for your own profile!")
 
+    next_url = request.GET.get("next")
+    if not next_url or not url_has_allowed_host_and_scheme(
+        url=next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        next_url = reverse("public-author-profile-page", kwargs={"author_id": author.id})
+
     if request.method == "POST":
         form = EntryCreateForm(request.POST, request.FILES)
         if form.is_valid():
@@ -975,6 +1018,7 @@ def author_post_create_page(request, author_id):
         {
             "author": author,
             "form": form,
+            "back_url": next_url,
         },
     )
 
