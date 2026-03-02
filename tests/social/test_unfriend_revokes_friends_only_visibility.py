@@ -7,8 +7,12 @@ from social.models import Author, FollowRequest, Entry, EntryVisibility
 
 class UnfriendRevokesVisibilityTests(APITestCase):
     """
-    Tests for User Story: "As an author, I want to unfriend other authors by unfollowing them,
+    Tests for User Story: 
+    1. "As an author, I want to unfriend other authors by unfollowing them,
     so that they can no longer see my friends-only entries."
+    2. "As an author, if I am following another author, and they are following me 
+    (only after both follow requests are approved), 
+    I want us to be considered friends, so that they can see my friends-only entries."
     """
 
     def setUp(self):
@@ -128,3 +132,64 @@ class UnfriendRevokesVisibilityTests(APITestCase):
         detail_resp = self.client.get(entry_detail_url)
         
         self.assertEqual(detail_resp.status_code, 404, "Stranger B should receive a 404 for A's friends-only post.")
+
+    def test_friends_only_visible_only_after_both_follow_requests_approved(self):
+        """Verify FRIENDS_ONLY visibility requires mutual APPROVED follow requests via real API."""
+        # 1. Login as Author A and create a FRIENDS_ONLY post
+        self.client.force_login(self.user_a)
+        entry_list_url = reverse("entry-list", kwargs={"author_id": self.author_a.id})
+        
+        post_data = {
+            "title": "Mutual Friends Only",
+            "content": "Only see this if we mutually follow each other",
+            "contentType": "text/plain",
+            "visibility": EntryVisibility.FRIENDS_ONLY
+        }
+        create_resp = self.client.post(entry_list_url, post_data, format="json")
+        self.assertEqual(create_resp.status_code, 201)
+        post_serial = create_resp.json().get("serial") or create_resp.json().get("id").split('/')[-1]
+
+        # 2. Login as B (No relationship), attempt to GET post -> 404
+        self.client.force_login(self.user_b)
+        entry_detail_url = reverse("entry-detail", kwargs={"author_id": self.author_a.id, "serial": post_serial})
+        resp_before = self.client.get(entry_detail_url)
+        self.assertEqual(resp_before.status_code, 404, "B should not see post before any follow requests.")
+
+        # 3. Establish ONE-WAY follow (A -> B)
+        # a) A sends request to B
+        self.client.force_login(self.user_a)
+        follow_req_list_url_b = reverse("follow-request-list", kwargs={"author_id": self.author_b.id})
+        req_ab_resp = self.client.post(follow_req_list_url_b)
+        self.assertEqual(req_ab_resp.status_code, 201)
+        req_ab_id = FollowRequest.objects.get(actor=self.author_a, object=self.author_b).id
+
+        # b) B accepts
+        self.client.force_login(self.user_b)
+        req_ab_accept_url = reverse("follow-request-accept", kwargs={"author_id": self.author_b.id, "id": req_ab_id})
+        accept_ab_resp = self.client.post(req_ab_accept_url)
+        self.assertEqual(accept_ab_resp.status_code, 200)
+
+        # 4. Check visibility (B GETs A's post) -> still 404
+        self.client.force_login(self.user_b)
+        resp_halfway = self.client.get(entry_detail_url)
+        self.assertEqual(resp_halfway.status_code, 404, "B should still get 404 because follow is only one-way.")
+
+        # 5. Establish RETURN follow (B -> A)
+        # a) B sends request to A
+        self.client.force_login(self.user_b)
+        follow_req_list_url_a = reverse("follow-request-list", kwargs={"author_id": self.author_a.id})
+        req_ba_resp = self.client.post(follow_req_list_url_a)
+        self.assertEqual(req_ba_resp.status_code, 201)
+        req_ba_id = FollowRequest.objects.get(actor=self.author_b, object=self.author_a).id
+
+        # b) A accepts
+        self.client.force_login(self.user_a)
+        req_ba_accept_url = reverse("follow-request-accept", kwargs={"author_id": self.author_a.id, "id": req_ba_id})
+        accept_ba_resp = self.client.post(req_ba_accept_url)
+        self.assertEqual(accept_ba_resp.status_code, 200)
+
+        # 6. Check visibility (B GETs A's post) -> NOW 200
+        self.client.force_login(self.user_b)
+        resp_mutual = self.client.get(entry_detail_url)
+        self.assertEqual(resp_mutual.status_code, 200, "B should finally see the post after mutual approval.")
+        self.assertEqual(resp_mutual.json().get("title"), "Mutual Friends Only")
