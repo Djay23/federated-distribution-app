@@ -14,7 +14,7 @@ class EntryCreateForm(forms.ModelForm):
 
     class Meta:
         model = Entry
-        fields = ["title", "content", "visibility"]
+        fields = ["title", "content", "content_type", "visibility"]
 
 
 class ImageUploadForm(forms.ModelForm):
