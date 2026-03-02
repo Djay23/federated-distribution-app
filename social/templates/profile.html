@@ -145,15 +145,14 @@
                     <div class="post-card-author">
                         <a href="{% url 'public-author-profile-page' entry.author.id %}" class="post-card-displayname"
                             onclick="event.stopPropagation()">{{ entry.author.display_name }}</a>
-                        <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {% if entry.published_at %}{{ entry.published_at|timesince }} ago{% else %}just now{% endif%}</span>
+                        <span class="post-card-meta">@{{ entry.author.user.username|default:"remote" }} · {% if entry.published_at %}{{ entry.published_at|timesince }} ago{% else %}just now{% endif %}</span>
                     </div>
                 </div>
 
                 {% if entry.title %}
                 <div class="post-card-title">
                     <a
-                        href="{% url 'entry-detail-page' entry.author.id entry.serial %}?next={{ request.path|urlencode }}">{{
-                        entry.title }}</a>
+                        href="{% url 'entry-detail-page' entry.author.id entry.serial %}?next={{ request.path|urlencode }}">{%if entry.title == "{{ entry.title }}" %}Untitled post{% else %}{{ entry.title }}{% endif %}</a>
                 </div>
                 {% endif %}
 
