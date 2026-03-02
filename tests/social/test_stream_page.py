@@ -12,7 +12,7 @@ class StreamPageTests(TestCase):
     US/22: As an author, I want my "stream" page to be sorted with the most recent entries first.
     US/26: As an author, I want my friends to see my friends-only, unlisted, and public entries in their stream.
     US/27: As an author, I want anyone following me to see my unlisted and public entries in their stream.
-    US/28: As an author, I want everyone to see my public entries in their stream.
+    US/28: As an author, I want everyone to see my public entries in their stream..
     """
 
     def setUp(self):
