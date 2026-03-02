@@ -1,4 +1,5 @@
 from django.db import IntegrityError
+from django.db import transaction
 from django.forms import ValidationError
 from django.test import TestCase
 from django.contrib.auth.models import User
@@ -62,13 +63,15 @@ class FollowRequestModelTests(TestCase):
         
         #Bob tries to follow Alice again. Duplicate request should not be created, while previous request should be updated to PENDING
         with self.assertRaises(IntegrityError):
-            FollowRequest.objects.create(actor=self.bob, object=self.alice)
-            
+            with transaction.atomic():
+                FollowRequest.objects.create(actor=self.bob, object=self.alice)
+
         #Existing row should be updated instead of a new one created
         req.status = FollowRequest.Status.PENDING
         req.save()
         self.assertEqual(FollowRequest.objects.filter(actor=self.bob, object=self.alice).count(), 1)
-
+        self.assertEqual(FollowRequest.objects.get(id=req.id).status, FollowRequest.Status.PENDING)
+        
     def test_remote_author_follow_request(self):
         """Verify a local author can follow a remote author record"""
         #Future implementation for part 3/4
