@@ -1,7 +1,15 @@
+:root {
+    --color-dark-teal: #074F57;
+    --color-cerulean: #077187;
+    --color-muted-teal: #74A57F;
+    --color-celadon: #9ECE9A;
+    --color-desert-sand: #E4C5AF;
+}
+
 .success-box {
-    background-color: #d4edda;
-    color: #155724;
-    border: 1px solid #c3e6cb;
+    background-color: #eaf5ea;
+    color: var(--color-dark-teal);
+    border: 1px solid var(--color-muted-teal);
     padding: 20px;
     border-radius: 8px;
     margin-bottom: 20px;
@@ -9,8 +17,8 @@
 }
 
 .code-snippet {
-    background-color: #f8f9fa;
-    border: 1px solid #e9ecef;
+    background-color: #f3f9f6;
+    border: 1px solid var(--color-celadon);
     padding: 10px;
     border-radius: 4px;
     font-family: monospace;

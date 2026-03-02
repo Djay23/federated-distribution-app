@@ -4,9 +4,19 @@
     box-sizing: border-box;
 }
 
+:root {
+    --color-dark-teal: #074F57;
+    --color-cerulean: #077187;
+    --color-tropical-teal: #5FB0B7;
+    --color-ocean-mist: #5BC8AF;
+    --color-amethyst: #A14EBF;
+    --color-dark-emerald: #0B6E4F;
+    --color-dusty-denim: #6C91BF;
+}
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: radial-gradient(var(--color-ocean-mist), var(--color-amethyst));
     min-height: 100vh;
     display: flex;
     justify-content: center;
@@ -15,23 +25,23 @@ body {
 }
 
 .container {
-    background: white;
+    background: #fff;
     padding: 40px;
     border-radius: 10px;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 4px 12px rgba(7, 79, 87, 0.12);
     width: 100%;
     max-width: 400px;
 }
 
 h1 {
-    color: #333;
+    color: var(--color-cerulean);
     margin-bottom: 10px;
     text-align: center;
 }
 
 .subtitle {
     text-align: center;
-    color: #666;
+    color: var(--color-tropical-teal);
     margin-bottom: 30px;
 }
 
@@ -41,7 +51,7 @@ h1 {
 
 label {
     display: block;
-    color: #555;
+    color: var(--color-dark-teal);
     font-weight: 500;
     margin-bottom: 8px;
 }
@@ -51,7 +61,7 @@ input[type="password"],
 input[type="email"] {
     width: 100%;
     padding: 12px;
-    border: 2px solid #e0e0e0;
+    border: 2px solid var(--color-tropical-teal);
     border-radius: 5px;
     font-size: 14px;
     transition: border-color 0.3s;
@@ -61,12 +71,12 @@ input[type="text"]:focus,
 input[type="password"]:focus,
 input[type="email"]:focus {
     outline: none;
-    border-color: #667eea;
+    border-color: var(--color-tropical-teal);
 }
 
 .error-text {
     display: block;
-    color: #c33;
+    color: var(--color-tropical-teal);
     font-size: 13px;
     margin-top: 5px;
 }
@@ -74,18 +84,18 @@ input[type="email"]:focus {
 .btn {
     width: 100%;
     padding: 12px;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: var(--color-cerulean);
     color: white;
     border: none;
     border-radius: 5px;
     font-size: 16px;
     font-weight: 600;
     cursor: pointer;
-    transition: transform 0.2s;
+    transition: background 0.2s;
 }
 
 .btn:hover {
-    transform: translateY(-2px);
+    background: var(--color-tropical-teal);
 }
 
 .messages {
@@ -99,31 +109,31 @@ input[type="email"]:focus {
 }
 
 .message.error {
-    background-color: #fee;
-    color: #c33;
-    border-left: 4px solid #c33;
+    background-color: #f7ece3;
+    color: var(--color-dark-teal);
+    border-left: 4px solid var(--color-desert-sand);
 }
 
 .message.info {
-    background-color: #e3f2fd;
-    color: #1976d2;
-    border-left: 4px solid #1976d2;
+    background-color: #e3f4f7;
+    color: var(--color-cerulean);
+    border-left: 4px solid var(--color-cerulean);
 }
 
 .message.success {
-    background-color: #e8f5e9;
-    color: #2e7d32;
-    border-left: 4px solid #2e7d32;
+    background-color: #eaf5ea;
+    color: var(--color-dark-teal);
+    border-left: 4px solid var(--color-muted-teal);
 }
 
 .login-link {
     text-align: center;
     margin-top: 20px;
-    color: #666;
+    color: var(--color-tropical-teal);
 }
 
 .login-link a {
-    color: #667eea;
+    color: var(--color-dark-teal);
     text-decoration: none;
     font-weight: 600;
 }

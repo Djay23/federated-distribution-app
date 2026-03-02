@@ -1,17 +1,34 @@
+/*THIS FILE IS NOT MAPPED TO ANYTHIGN RIGHT NOW CHECK SOCIALS/HOME.CSS*/
+
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
 
+:root {
+    --color-dark-teal: #074F57;
+    --color-cerulean: #077187;
+    --color-muted-teal: #74A57F;
+    --color-celadon: #9ECE9A;
+    --color-desert-sand: #E4C5AF;
+    --color-dark-teal: #074F57;
+    --color-cerulean: #077187;
+    --color-tropical-teal: #5FB0B7;
+    --color-ocean-mist: #5BC8AF;
+    --color-amethyst: #A14EBF;
+    --color-dark-emerald: #0B6E4F;
+    --color-dusty-denim: #6C91BF;
+}
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    background: #f5f5f5;
+    background: #eef4ef;
     min-height: 100vh;
 }
 
 .navbar {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(var(--color-dark-emerald), var(--color-dark-teal));
     color: white;
     padding: 15px 0;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
@@ -69,7 +86,7 @@ body {
 
 /* red logout button */
 .logout-btn {
-    background: #e53935;
+    background: rgb(219, 72, 72);
     color: white;
     padding: 0 20px;
     border: none;
@@ -78,7 +95,7 @@ body {
     font-weight: 500;
     font-family: inherit;
     font-size: 15px;
-    transition: background 0.3s ease;
+    transition: background 0.2s;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -88,11 +105,11 @@ body {
 }
 
 .logout-btn:hover {
-    background: #c62828;
+    background: rgb(124, 19, 19);
 }
 
 .accent-btn {
-    background: #00b4d8;
+    background: var(--color-muted-teal);
     color: white;
     padding: 0 20px;
     border: none;
@@ -101,7 +118,7 @@ body {
     font-weight: 500;
     font-family: inherit;
     font-size: 15px;
-    transition: background 0.3s ease;
+    transition: background 0.2s;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -111,7 +128,7 @@ body {
 }
 
 .accent-btn:hover {
-    background: #0096c7;
+    background: var(--color-cerulean);
 }
 
 .container {
@@ -129,12 +146,12 @@ body {
 }
 
 .welcome-card h1 {
-    color: #333;
+    color: var(--color-dark-teal);
     margin-bottom: 10px;
 }
 
 .welcome-card p {
-    color: #666;
+    color: var(--color-cerulean);
     font-size: 18px;
 }
 
@@ -150,20 +167,20 @@ body {
     padding: 30px;
     border-radius: 10px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s;
+    border: 1px solid var(--color-celadon);
 }
 
 .feature-card:hover {
-    transform: translateY(-5px);
+    background: #f8fcf8;
 }
 
 .feature-card h3 {
-    color: #667eea;
+    color: var(--color-cerulean);
     margin-bottom: 10px;
 }
 
 .feature-card p {
-    color: #666;
+    color: var(--color-cerulean);
     line-height: 1.6;
 }
 
@@ -186,7 +203,7 @@ body {
 .feed-container>h2 {
     text-align: center;
     margin-bottom: 20px;
-    color: #333;
+    color: var(--color-dark-teal);
     width: 100%;
 }
 
@@ -205,7 +222,7 @@ form p label {
     display: block;
     margin-bottom: 8px;
     font-weight: 500;
-    color: #333;
+    color: var(--color-dark-teal);
 }
 
 form input,
@@ -213,7 +230,7 @@ form textarea,
 form select {
     width: 100%;
     padding: 10px;
-    border: 1px solid #ddd;
+    border: 1px solid var(--color-celadon);
     border-radius: 6px;
     font-size: 14px;
     font-family: inherit;
@@ -228,7 +245,7 @@ form textarea {
 .helptext {
     display: block;
     font-size: 12px;
-    color: #666;
+    color: var(--color-cerulean);
     margin-top: 5px;
 }
 
@@ -243,6 +260,10 @@ form textarea {
     text-decoration: none;
 }
 
+.nav-back-btn:hover {
+    background: rgb(74, 124, 74);
+}
+
 .nav-logout-form {
     display: inline-flex;
     align-items: center;
@@ -253,7 +274,7 @@ form textarea {
 .card-title {
     margin-bottom: 30px;
     text-align: center;
-    color: #333;
+    color: var(--color-dark-teal);
 }
 
 .form-actions {
@@ -273,7 +294,7 @@ form textarea {
 }
 
 .btn-cancel {
-    background: #999;
+    background: var(--color-muted-teal);
     box-shadow: none;
 }
 
@@ -286,13 +307,13 @@ form textarea {
 
 .text-danger {
     margin-bottom: 20px;
-    color: #e53935;
+    color: var(--color-cerulean);
 }
 
 .delete-msg {
     font-size: 18px;
     margin-bottom: 30px;
-    color: #333;
+    color: var(--color-dark-teal);
 }
 
 .delete-actions {
@@ -321,11 +342,11 @@ form textarea {
 
 .follow-req-name {
     text-decoration: none;
-    color: #667eea;
+    color: var(--color-cerulean);
 }
 
 .follow-req-text {
-    color: #666;
+    color: var(--color-cerulean);
     font-size: 16px;
 }
 
@@ -339,7 +360,7 @@ form textarea {
 }
 
 .btn-accept {
-    background: #4caf50;
+    background: var(--color-muted-teal);
     box-shadow: none;
 }
 
