@@ -1114,6 +1114,15 @@ def follow_author(request, author_id):
                 )
             elif exisiting.status == FollowRequest.Status.REJECTED:
                 exisiting.delete()
+                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+                fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
+                FollowRequest.objects.create(
+                    fqid=fqid,
+                    actor=current_author,
+                    object=target_author,
+                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
+                    status=FollowRequest.Status.PENDING
+                )
 
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
