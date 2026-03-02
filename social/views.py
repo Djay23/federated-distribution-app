@@ -931,10 +931,18 @@ def entry_detail_page(request, author_id, serial):
     ):
         back_url = reverse("public-author-profile-page", kwargs={"author_id": author.id})
 
+    is_liked = False
+    if request.user.is_authenticated and hasattr(request.user, "author_profile"):
+        is_liked = EntryLike.objects.filter(
+            entry=entry,
+            author=request.user.author_profile,
+        ).exists()
+
     return render(request, "social/post_detail.html", {
         "entry": entry,
         "author": author,
         "back_url": back_url,
+        "is_liked": is_liked,
     })
 
 
