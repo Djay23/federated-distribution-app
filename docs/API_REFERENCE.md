@@ -1,14 +1,5 @@
 # API Reference (Spec-Style + Implementation-Accurate)
 
-This document is written in the CMPUT 404 spec style you shared:
-- API Objects first,
-- endpoint usage semantics (when/how/why/why-not),
-- multiple examples per endpoint,
-- request and response fields with type + example + purpose,
-- pagination behavior.
-
-It also explicitly maps spec naming to this codebase’s current implementation.
-
 ## 0) Read This First: Spec Name vs Current Route Name
 
 The project spec often uses `entries`; this codebase currently uses `posts` in routes.
