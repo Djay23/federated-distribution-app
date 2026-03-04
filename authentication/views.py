@@ -31,6 +31,7 @@ def home_page(request):
         # All public posts from everyone + friends-only from mutual friends + own posts (any visibility)
         feed_entries = Entry.objects.filter(
             Q(visibility=EntryVisibility.PUBLIC) |
+            Q(visibility=EntryVisibility.UNLISTED, author__id__in=following_ids) |
             Q(visibility=EntryVisibility.FRIENDS_ONLY, author__id__in=mutual_friend_ids) |
             Q(author=current_author)
         ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by('-published_at')
