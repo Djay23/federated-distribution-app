@@ -1182,7 +1182,7 @@ def stream_page(request):
     #For the authors current user follows
     following_ids = list(FollowRequest.objects.filter(actor=current_author, status=FollowRequest.Status.ACCEPTED).values_list('object_id', flat=True))
 
-    #Authors that follow each other back
+    #Authors that follow each other back - Friends
     mutual_friends_ids = list(FollowRequest.objects.filter(actor__in=following_ids, object=current_author, status=FollowRequest.Status.ACCEPTED).values_list('actor_id', flat=True))
 
     #Prevent several trips to DB using Q for when our number of entries increases
