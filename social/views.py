@@ -324,11 +324,49 @@ class CommentViewSet(viewsets.ModelViewSet):
         if self.action in ["create", "update", "partial_update"]:
             return CommentCreateSerializer
         return CommentSerializer
+    
+    def _can_access_entry(self, request, entry):
+        if entry.visibility == EntryVisibility.DELETED:
+            return False
+
+        if entry.visibility in [EntryVisibility.PUBLIC, EntryVisibility.UNLISTED]:
+            return True
+
+        if not request.user.is_authenticated or not hasattr(request.user, "author_profile"):
+            return False
+
+        current_author = request.user.author_profile
+
+        if entry.author_id == current_author.id:
+            return True
+
+        if entry.visibility == EntryVisibility.FRIENDS_ONLY:
+            follows_them = FollowRequest.objects.filter(
+                actor=current_author,
+                object=entry.author,
+                status=FollowRequest.Status.ACCEPTED,
+            ).exists()
+
+            they_follow_us = FollowRequest.objects.filter(
+                actor=entry.author,
+                object=current_author,
+                status=FollowRequest.Status.ACCEPTED,
+            ).exists()
+
+        return follows_them and they_follow_us
+
+        return False
 
     def list(self, request, author_id=None, entry_serial=None):
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
         
+        if not self._can_access_entry(request, entry):
+            return Response(
+                {"detail": "You do not have permission to view comments on this entry."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         comments = entry.comments.filter(is_deleted=False).order_by('-created_at')
         
         page = request.query_params.get('page', 1)
@@ -356,6 +394,13 @@ class CommentViewSet(viewsets.ModelViewSet):
         
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+        if not self._can_access_entry(request, entry):
+            return Response(
+                {"detail": "You do not have permission to comment on this entry."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         current_author = request.user.author_profile
         
         serializer = CommentCreateSerializer(data=request.data)
@@ -376,6 +421,13 @@ class CommentViewSet(viewsets.ModelViewSet):
     def retrieve(self, request, author_id=None, entry_serial=None, pk=None):
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+        if not self._can_access_entry(request, entry):
+            return Response(
+                {"detail": "You do not have permission to view this comment."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
         serializer = CommentSerializer(comment)
