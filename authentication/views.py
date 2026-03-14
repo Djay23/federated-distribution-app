@@ -71,7 +71,7 @@ def register_page(request):
         form = RegisterForm(request.POST) #cleans data
 
         if form.is_valid(): #validating form fields
-            user = form.save(commit=False) #takes validated data in form.cleaned_data, creates a new user object, commits to db, returns that user instance (commit=false doesnt save it to db yet just puts it in memory)
+            user = form.save(commit=False) #takes validated data in form.cleaned_data, creates a new user object, commits to db, returns that user instance (commit=false doesnt save it to db yet just puts it in memory) -> to hash password before saving
             user.set_password(form.cleaned_data["password"]) #hashes password
             user.is_active = False #user needs admin approval to activate
             user.save()
@@ -105,7 +105,7 @@ def login_page(request):
                 "error": "Account pending node admin approval."
             })
         
-        user = authenticate(request, username=username, password=password)
+        user = authenticate(request, username=username, password=password) #returns None of user and password dont match in db and returns user if it does
 
         if user is not None:
             login(request, user)

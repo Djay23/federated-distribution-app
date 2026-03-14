@@ -18,7 +18,7 @@ class RegisterForm(forms.ModelForm):
     )
 
     class Meta:
-        model = User
+        model = User #which db table the form is tied to
         fields = ('username', 'email', 'first_name', 'last_name') #defined password above for hashing security
 
     def clean_username(self):
