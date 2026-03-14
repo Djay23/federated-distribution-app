@@ -98,6 +98,51 @@
                     {% endif %}
                 </div>
             </div>
+            <div class="comments-section">
+                <h2>Comments</h2>
+            
+                {% if user.is_authenticated and can_comment %}
+                    <div class="comment-composer" id="comment-composer">
+                        <form method="POST" class="comment-form" id="comment-form">
+                            {% csrf_token %}
+            
+                            <div class="comment-collapsed" id="comment-collapsed" tabindex="0">
+                                <span>Join the conversation</span>
+                            </div>
+            
+                            <div class="comment-expanded" id="comment-expanded">
+                                <textarea
+                                    name="content"
+                                    id="comment-textarea"
+                                    rows="4"
+                                    placeholder="Join the conversation"
+                                ></textarea>
+            
+                                <div class="comment-form-actions">
+                                    <button type="button" class="comment-cancel-btn" id="comment-cancel-btn">Cancel</button>
+                                    <button type="submit" class="comment-submit-btn">Comment</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                {% elif user.is_authenticated %}
+                    <p>You cannot comment on this post.</p>
+                {% else %}
+                    <p>Log in to comment.</p>
+                {% endif %}
+            
+                {% if comments %}
+                    {% for comment in comments %}
+                        <div class="comment">
+                            <p class="comment-author">{{ comment.author.display_name }}</p>
+                            <p class="comment-body">{{ comment.content|linebreaksbr }}</p>
+                            <p class="comment-time">{{ comment.created_at|date:"F j, Y, g:i a" }}</p>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <p>No comments yet.</p>
+                {% endif %}
+            </div>
         </div>
     </div>
 
@@ -114,6 +159,39 @@
                 setTimeout(function () { toast.style.display = 'none'; }, 2000);
             });
         }
+        document.addEventListener("DOMContentLoaded", function () {
+            const composer = document.getElementById("comment-composer");
+            const collapsed = document.getElementById("comment-collapsed");
+            const textarea = document.getElementById("comment-textarea");
+            const cancelBtn = document.getElementById("comment-cancel-btn");
+            const form = document.getElementById("comment-form");
+
+            if (!composer || !collapsed || !textarea || !cancelBtn || !form) {
+               return;
+            }
+
+            function openComposer() {
+                composer.classList.add("is-expanded");
+                textarea.focus();
+            }
+
+            function closeComposer() {
+                textarea.value = "";
+                composer.classList.remove("is-expanded");
+            }
+
+            collapsed.addEventListener("click", openComposer);
+            collapsed.addEventListener("focus", openComposer);
+
+            cancelBtn.addEventListener("click", closeComposer);
+
+            form.addEventListener("submit", function (event) {
+                if (!textarea.value.trim()) {
+                   event.preventDefault();
+                   textarea.focus();
+               }
+            });
+        });
     </script>
 </body>
 

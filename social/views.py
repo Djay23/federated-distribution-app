@@ -18,7 +18,7 @@ from urllib.parse import unquote
 from .github_activity import import_github_activity_for_author
 import uuid
 
-from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility, HostedImage
+from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility, HostedImage, EntryContentType
 from .forms import AuthorProfileForm, EntryCreateForm
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
@@ -353,7 +353,7 @@ class CommentViewSet(viewsets.ModelViewSet):
                 status=FollowRequest.Status.ACCEPTED,
             ).exists()
 
-        return follows_them and they_follow_us
+            return follows_them and they_follow_us
 
         return False
 
@@ -439,6 +439,12 @@ class CommentViewSet(viewsets.ModelViewSet):
         
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+        if entry.visibility == EntryVisibility.DELETED:
+            return Response(
+                {"detail": "Cannot modify comments on a deleted entry."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
         if not hasattr(request.user, 'author_profile') or comment.author_id != request.user.author_profile.id:
@@ -458,6 +464,12 @@ class CommentViewSet(viewsets.ModelViewSet):
         
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+        if entry.visibility == EntryVisibility.DELETED:
+            return Response(
+                {"detail": "Cannot modify comments on a deleted entry."},
+                status=status.HTTP_403_FORBIDDEN,
+        )
         comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
         if not hasattr(request.user, 'author_profile') or comment.author_id != request.user.author_profile.id:
@@ -954,17 +966,23 @@ def entry_detail_page(request, author_id, serial):
         author=author, serial=serial,
     )
 
+    
     if entry.visibility == EntryVisibility.DELETED:
         from django.http import Http404
         raise Http404
+    
+    can_comment = False
+    is_owner = False
 
     if entry.visibility == EntryVisibility.FRIENDS_ONLY:
         if not request.user.is_authenticated:
             return HttpResponseForbidden("You must be logged in to view this post.")
         if not hasattr(request.user, 'author_profile'):
             return HttpResponseForbidden("You do not have permission to view this post.")
+        
         current_author = request.user.author_profile
         is_owner = author.user_id == request.user.id
+
         if not is_owner:
             follows_them = FollowRequest.objects.filter(
                 actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
@@ -974,6 +992,38 @@ def entry_detail_page(request, author_id, serial):
             ).exists()
             if not (follows_them and they_follow_us):
                 return HttpResponseForbidden("You do not have permission to view this post.")
+        can_comment = True
+
+    elif entry.visibility in [EntryVisibility.PUBLIC, EntryVisibility.UNLISTED]:
+            can_comment = request.user.is_authenticated and hasattr(request.user, "author_profile")
+
+    comments = entry.comments.filter(is_deleted=False).order_by("-created_at")
+
+    if request.method == "POST":
+        if not can_comment:
+            return HttpResponseForbidden("You do not have permission to comment on this post.")
+
+        content = request.POST.get("content", "").strip()
+        if content:
+            current_author = request.user.author_profile
+            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+            comment_id = uuid.uuid4().hex
+            fqid = (
+                f"{base}/api/authors/{current_author.id}/commented/{comment_id}"
+                if base else
+                f"authors/{current_author.id}/commented/{comment_id}"
+            )
+
+            Comment.objects.create(
+                fqid=fqid,
+                author=current_author,
+                entry=entry,
+                content=content,
+                content_type=EntryContentType.PLAIN,
+            )
+            return redirect(
+                reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
+            )
 
     back_url = request.GET.get("next")
     if not back_url or not url_has_allowed_host_and_scheme(
@@ -995,6 +1045,8 @@ def entry_detail_page(request, author_id, serial):
         "author": author,
         "back_url": back_url,
         "is_liked": is_liked,
+        "can_comment": can_comment,
+        "comments": comments,
     })
 
 
