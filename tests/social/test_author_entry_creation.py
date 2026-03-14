@@ -6,7 +6,7 @@ from social.models import Author, Entry, EntryContentType, EntryVisibility
 
 
 class AuthorEntryCreationTests(TestCase):
-    """US/9"""
+    """US/9 and US/14"""
 
     def setUp(self):
         """Create owner/non-owner local authors and a reusable create URL for tests."""
