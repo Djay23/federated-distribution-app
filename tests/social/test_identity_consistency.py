@@ -139,7 +139,7 @@ class IdentityConsistencyTests(TestCase):
         self.assertEqual(self.entry.fqid, original_fqid)
 
     def test_api_update_keeps_entry_serial_and_fqid_stable(self):
-        """Verify API update/PUT changes content fields but preserves entry identity URL values."""
+        """API RAHHHHH: Verify API update/PUT changes content fields but preserves entry identity URL values."""
         self.client.force_login(self.owner_user)
         original_serial = self.entry.serial
         original_fqid = self.entry.fqid

@@ -35,7 +35,7 @@ class Author(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     # Federated identity + routing
-    fqid = models.URLField(max_length=512, unique=True, blank=True, null=True)
+    fqid = models.URLField(max_length=512, unique=True, blank=True, null=True)  
     host = models.URLField(max_length=512, db_index=True, blank=True)
 
     # Profile fields
