@@ -5,16 +5,19 @@ from social.models import Author
 from django.test import RequestFactory
 
 class ApprovalFlowTests(TestCase):
-
+    """
+    Tests for US # 51
+    As a node admin, I want to be able to allow users to sign-up but require my approval to complete sign-up and use my node, so that I can prevent unwanted users and spambots.
+    """
     def test_inactive_user_blocked_from_home(self):
-        # Create inactive user
+        #make an inactive user
         User.objects.create_user(
             username="pendinguser",
             password="Testpassword123!!",
             is_active=False,
         )
 
-        # Attempt login (should fail)
+        #attempt to login with that user
         login_response = self.client.post(
             reverse("login_page"),
             data={
@@ -24,16 +27,16 @@ class ApprovalFlowTests(TestCase):
             follow=True,
         )
 
-        # Ensure not authenticated
+        # assert that the user is not authenticated
         self.assertFalse(login_response.wsgi_request.user.is_authenticated)
 
-        # Ensure some pending approval message appears
+        #assert that the pending message appears
         self.assertContains(login_response, "pending")
 
-        # Try to access home directly
+        #ensure that user cannot access the home page if they aren't approved
         home_response = self.client.get(reverse("home"))
 
-        # Should redirect to login page
+        #on failure they are redirected to the home page
         self.assertEqual(home_response.status_code, 302)
         self.assertIn(reverse("login_page"), home_response.url)
 

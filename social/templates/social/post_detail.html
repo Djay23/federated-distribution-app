@@ -98,6 +98,7 @@
                     {% endif %}
                 </div>
             </div>
+            {% include "social/comments.html" %}   
         </div>
     </div>
 
@@ -114,6 +115,39 @@
                 setTimeout(function () { toast.style.display = 'none'; }, 2000);
             });
         }
+        document.addEventListener("DOMContentLoaded", function () {
+            const composer = document.getElementById("comment-composer");
+            const collapsed = document.getElementById("comment-collapsed");
+            const textarea = document.getElementById("comment-textarea");
+            const cancelBtn = document.getElementById("comment-cancel-btn");
+            const form = document.getElementById("comment-form");
+
+            if (!composer || !collapsed || !textarea || !cancelBtn || !form) {
+               return;
+            }
+
+            function openComposer() {
+                composer.classList.add("is-expanded");
+                textarea.focus();
+            }
+
+            function closeComposer() {
+                textarea.value = "";
+                composer.classList.remove("is-expanded");
+            }
+
+            collapsed.addEventListener("click", openComposer);
+            collapsed.addEventListener("focus", openComposer);
+
+            cancelBtn.addEventListener("click", closeComposer);
+
+            form.addEventListener("submit", function (event) {
+                if (!textarea.value.trim()) {
+                   event.preventDefault();
+                   textarea.focus();
+               }
+            });
+        });
     </script>
 </body>
 
