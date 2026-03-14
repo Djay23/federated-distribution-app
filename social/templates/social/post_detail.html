@@ -98,51 +98,7 @@
                     {% endif %}
                 </div>
             </div>
-            <div class="comments-section">
-                <h2>Comments</h2>
-            
-                {% if user.is_authenticated and can_comment %}
-                    <div class="comment-composer" id="comment-composer">
-                        <form method="POST" class="comment-form" id="comment-form">
-                            {% csrf_token %}
-            
-                            <div class="comment-collapsed" id="comment-collapsed" tabindex="0">
-                                <span>Join the conversation</span>
-                            </div>
-            
-                            <div class="comment-expanded" id="comment-expanded">
-                                <textarea
-                                    name="content"
-                                    id="comment-textarea"
-                                    rows="4"
-                                    placeholder="Join the conversation"
-                                ></textarea>
-            
-                                <div class="comment-form-actions">
-                                    <button type="button" class="comment-cancel-btn" id="comment-cancel-btn">Cancel</button>
-                                    <button type="submit" class="comment-submit-btn">Comment</button>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-                {% elif user.is_authenticated %}
-                    <p>You cannot comment on this post.</p>
-                {% else %}
-                    <p>Log in to comment.</p>
-                {% endif %}
-            
-                {% if comments %}
-                    {% for comment in comments %}
-                        <div class="comment">
-                            <p class="comment-author">{{ comment.author.display_name }}</p>
-                            <p class="comment-body">{{ comment.content|linebreaksbr }}</p>
-                            <p class="comment-time">{{ comment.created_at|date:"F j, Y, g:i a" }}</p>
-                        </div>
-                    {% endfor %}
-                {% else %}
-                    <p>No comments yet.</p>
-                {% endif %}
-            </div>
+            {% include "social/comments.html" %}   
         </div>
     </div>
 

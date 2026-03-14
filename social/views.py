@@ -973,14 +973,17 @@ def entry_detail_page(request, author_id, serial):
     
     can_comment = False
     is_owner = False
+    current_author = None
+
+    if request.user.is_authenticated and hasattr(request.user, "author_profile"):
+        current_author = request.user.author_profile
 
     if entry.visibility == EntryVisibility.FRIENDS_ONLY:
         if not request.user.is_authenticated:
             return HttpResponseForbidden("You must be logged in to view this post.")
         if not hasattr(request.user, 'author_profile'):
             return HttpResponseForbidden("You do not have permission to view this post.")
-        
-        current_author = request.user.author_profile
+
         is_owner = author.user_id == request.user.id
 
         if not is_owner:
@@ -997,33 +1000,61 @@ def entry_detail_page(request, author_id, serial):
     elif entry.visibility in [EntryVisibility.PUBLIC, EntryVisibility.UNLISTED]:
             can_comment = request.user.is_authenticated and hasattr(request.user, "author_profile")
 
-    comments = entry.comments.filter(is_deleted=False).order_by("-created_at")
-
     if request.method == "POST":
-        if not can_comment:
-            return HttpResponseForbidden("You do not have permission to comment on this post.")
+        if not current_author:
+            return HttpResponseForbidden("Authentication required.")
 
-        content = request.POST.get("content", "").strip()
-        if content:
-            current_author = request.user.author_profile
-            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-            comment_id = uuid.uuid4().hex
-            fqid = (
-                f"{base}/api/authors/{current_author.id}/commented/{comment_id}"
-                if base else
-                f"authors/{current_author.id}/commented/{comment_id}"
-            )
+        action = request.POST.get("action")
 
-            Comment.objects.create(
-                fqid=fqid,
-                author=current_author,
+        if action == "delete_comment":
+            comment_id = request.POST.get("comment_id")
+            comment = get_object_or_404(
+                Comment,
+                pk=comment_id,
                 entry=entry,
-                content=content,
-                content_type=EntryContentType.PLAIN,
+                is_deleted=False,
             )
+
+            if comment.author_id != current_author.id:
+                return HttpResponseForbidden("You can only delete your own comments.")
+
+            comment.soft_delete()
             return redirect(
                 reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
             )
+
+        if action == "create_comment":
+            if not can_comment:
+                return HttpResponseForbidden("You do not have permission to comment on this post.")
+
+            content = request.POST.get("content", "").strip()
+            if content:
+                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+                comment_id = uuid.uuid4().hex
+                fqid = (
+                    f"{base}/api/authors/{current_author.id}/commented/{comment_id}"
+                    if base else
+                    f"authors/{current_author.id}/commented/{comment_id}"
+                )
+
+                Comment.objects.create(
+                    fqid=fqid,
+                    author=current_author,
+                    entry=entry,
+                    content=content,
+                    content_type=EntryContentType.PLAIN,
+                )
+
+            return redirect(
+                reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
+            )
+
+    comments = (
+        entry.comments
+        .filter(is_deleted=False)
+        .select_related("author")
+        .order_by("-created_at")
+    )
 
     back_url = request.GET.get("next")
     if not back_url or not url_has_allowed_host_and_scheme(
@@ -1034,10 +1065,10 @@ def entry_detail_page(request, author_id, serial):
         back_url = reverse("public-author-profile-page", kwargs={"author_id": author.id})
 
     is_liked = False
-    if request.user.is_authenticated and hasattr(request.user, "author_profile"):
+    if current_author:
         is_liked = EntryLike.objects.filter(
             entry=entry,
-            author=request.user.author_profile,
+            author=current_author,
         ).exists()
 
     return render(request, "social/post_detail.html", {
@@ -1047,6 +1078,7 @@ def entry_detail_page(request, author_id, serial):
         "is_liked": is_liked,
         "can_comment": can_comment,
         "comments": comments,
+        "current_author": current_author,
     })
 
 

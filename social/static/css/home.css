@@ -703,3 +703,21 @@ form textarea {
     color: var(--color-cerulean);
     font-size: 13px;
 }
+
+.comment-delete-form {
+    margin-top: 6px;
+}
+
+.comment-delete-btn {
+    background: none;
+    border: none;
+    color: rgb(219, 72, 72);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 0;
+}
+
+.comment-delete-btn:hover {
+    text-decoration: underline;
+}
