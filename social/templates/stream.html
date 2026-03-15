@@ -1,26 +1,31 @@
 {% load static %}
 <link rel="stylesheet" href="{% static 'css/stream.css' %}">
-{% load markdown_extras %}
-<h1>Your Stream Page</h1>
-<p><a href="{% url 'public-entries-page' %}">Browse All Public Entries →</a></p>
-<!-- test commemt -->
+<link rel="stylesheet" href="{% static 'css/home.css' %}"> <!-- include home.css for styling -->
+
+<!-- container with header and browse link -->
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h1>Your Stream Page</h1>
+    <p><a href="{% url 'public-entries-page' %}">Browse All Public Entries →</a></p>
+</div>
+
+<!-- empty state message when no entries -->
 {% if not entries %}
 <p>You do not have any entries to view yet. Follow authors to see their posts!</p>
 {% endif %}
 
+
 {% for entry in entries %}
-<div class="stream-entry">
-    <h3>{{ entry.title }}</h3>
-    <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{
-            entry.author.display_name }}</a></p>
-    {% if entry.content_type == "text/markdown" %}
-    <div class="entry-content markdown">{{ entry.content|commonmark }}</div>
-    {% else %}
-    <p>{{ entry.content }}</p>
-    {% endif %}
-    <small>{{ entry.published_at }}</small>
-    <small>{{ entry.visibility }}</small>
-    <p><strong>{{ entry.like_count }} {{ entry.like_count|pluralize:"like,likes" }}</strong></p>
-</div>
-<hr>
+{% include "social/entry_card.html" %}
 {% endfor %}
+
+<div id="share-toast" style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:9999;">Link copied to clipboard!</div>
+
+<script>
+function sharePost(url) {
+    navigator.clipboard.writeText(url).then(function() {
+        var toast = document.getElementById('share-toast');
+        toast.style.display = 'block';
+        setTimeout(function() { toast.style.display = 'none'; }, 2000);
+    });
+}
+</script>

@@ -35,7 +35,7 @@ class Author(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     # Federated identity + routing
-    fqid = models.URLField(max_length=512, unique=True, blank=True, null=True)
+    fqid = models.URLField(max_length=512, unique=True, blank=True, null=True)  
     host = models.URLField(max_length=512, db_index=True, blank=True)
 
     # Profile fields
@@ -47,6 +47,9 @@ class Author(models.Model):
 
     # Critical field for fast logic/queries
     is_local = models.BooleanField(default=True, db_index=True)
+
+    #track when we last used 
+    last_github_sync = models.DateTimeField(null=True, blank=True)
 
     # Only local authors have a Django auth account
     user = models.OneToOneField(
@@ -125,6 +128,9 @@ class Entry(models.Model):
         related_name="entries",
     )
 
+    #field for github events this prevents duplicate entries when they are pulled from githib
+    github_event_id = models.CharField(max_length=255, blank=True, null=True, unique=True)
+
     title = models.CharField(max_length=255, blank=True)
     content = models.TextField(blank=True)
     content_type = models.CharField(
@@ -140,6 +146,9 @@ class Entry(models.Model):
         default=EntryVisibility.PUBLIC,
         db_index=True,
     )
+    # stored via HostedImage upload.. I hate this too LOL
+    image = models.URLField(max_length=512, blank=True, default="")
+
     published_at = models.DateTimeField(default=timezone.now, db_index=True)
     updated_at = models.DateTimeField(auto_now=True, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -280,6 +289,35 @@ class Comment(models.Model):
 
     def __str__(self):
         return f'Comment by {self.author.display_name} on Entry {self.entry_id}'
+
+class CommentLike(models.Model):
+    """
+    A like on a comment.
+    """
+    fqid = models.URLField(max_length=512, unique=True)
+    comment = models.ForeignKey(
+        Comment,
+        on_delete=models.CASCADE,
+        related_name="likes",
+    )
+    author = models.ForeignKey(
+        "Author",
+        on_delete=models.CASCADE,
+        related_name="comment_likes",
+    )
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["comment", "author"], name="uniq_comment_like_per_author"),
+        ]
+        indexes = [
+            models.Index(fields=["comment", "created_at"], name="idx_commentlike_comment_time"),
+            models.Index(fields=["author", "created_at"], name="idx_commentlike_author_time"),
+        ]
+
+    def __str__(self) -> str:
+        return f"CommentLike(comment={self.comment_id}, author={self.author_id})"
 
 
 class Likes(models.Model):

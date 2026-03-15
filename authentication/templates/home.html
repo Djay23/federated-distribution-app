@@ -20,6 +20,12 @@
                 {% if user.author_profile %}
                 <a href="{% url 'public-author-profile-page' user.author_profile.id %}" class="accent-btn"
                     style="margin-left: 10px; margin-right: 10px;">My Profile</a>
+                {%if incoming_follow_requests_count > 0 %}
+                <a href="{% url 'follow-requests-page' user.author_profile.id %}" class="accent-btn"
+                    style="margin-right: 10px; background: #e74c3c;">
+                    🔔 {{ incoming_follow_requests_count }} Follow Request{{ incoming_follow_requests_count|pluralize }}
+                </a>
+                {% endif %}
                 {% endif %}
 
                 <form method="POST" action="{% url 'logout_page' %}"
@@ -36,12 +42,12 @@
 
     <div class="container">
         <div class="welcome-card">
-            <h1>Welcome to Social Distribution! 🎉</h1>
+            <h1>🙏 Welcome to Social Distribution! 🙏</h1>
             <p>Your federated social network</p>
 
             <div class="features">
                 {% if user.is_authenticated and user.author_profile %}
-                <a href="{% url 'public-author-post-create-page' user.author_profile.id %}"
+                <a href="{% url 'public-author-post-create-page' user.author_profile.id %}?next={% url 'home' %}"
                     style="text-decoration: none; color: inherit; display: block;">
                     <div class="feature-card"
                         style="padding: 15px; cursor: pointer; height: 100%; box-sizing: border-box;">
@@ -85,24 +91,7 @@
         <div class="feed-container">
             <h2>Your Feed</h2>
             {% for entry in feed_entries %}
-            <div class="feature-card" style="margin-bottom: 20px; text-align: left;">
-                <h3 style="margin-top: 0;">
-                    <a href="{% url 'public-author-profile-page' entry.author.id %}"
-                        style="text-decoration: none; color: #667eea;">{{ entry.author.display_name }}</a>
-                    - {{ entry.title }}
-                </h3>
-
-                {% if entry.content_type == "text/markdown" %}
-                {% load markdownify %}
-                <div>{{ entry.content|markdownify|safe }}</div>
-                {% else %}
-                <p style="white-space: pre-wrap;">{{ entry.content }}</p>
-                {% endif %}
-
-                <small style="color: #666; display: block; margin-top: 10px;">Published: {{ entry.published_at|date:"F
-                    j, Y, g:i a" }} | Visibility: {{
-                    entry.get_visibility_display }}</small>
-            </div>
+            {% include "social/entry_card.html" %}
             {% empty %}
             <div class="feature-card" style="margin-bottom: 20px; text-align: center;">
                 <p>Your feed is currently empty. Visit the profile of an author to follow them and see their posts here!
@@ -114,6 +103,20 @@
         {% endif %}
 
     </div>
+
+    <div id="share-toast"
+        style="display:none; position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:9999;">
+        Link copied to clipboard!</div>
+
+    <script>
+        function sharePost(url) {
+            navigator.clipboard.writeText(url).then(function () {
+                var toast = document.getElementById('share-toast');
+                toast.style.display = 'block';
+                setTimeout(function () { toast.style.display = 'none'; }, 2000);
+            });
+        }
+    </script>
 </body>
 
 </html>

@@ -4,14 +4,29 @@
     box-sizing: border-box;
 }
 
+:root {
+    --color-dark-teal: #074F57;
+    --color-cerulean: #077187;
+    --color-muted-teal: #74A57F;
+    --color-celadon: #9ECE9A;
+    --color-desert-sand: #E4C5AF;
+    --color-dark-teal: #074F57;
+    --color-cerulean: #077187;
+    --color-tropical-teal: #5FB0B7;
+    --color-ocean-mist: #5BC8AF;
+    --color-amethyst: #A14EBF;
+    --color-dark-emerald: #0B6E4F;
+    --color-dusty-denim: #6C91BF;
+}
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    background: #f5f5f5;
+    background: #eef4ef;
     min-height: 100vh;
 }
 
 .navbar {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(var(--color-dark-emerald), var(--color-dark-teal));
     color: white;
     padding: 15px 0;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
@@ -69,7 +84,7 @@ body {
 
 /* red logout button */
 .logout-btn {
-    background: #e53935;
+    background: rgb(219, 72, 72);
     color: white;
     padding: 0 20px;
     border: none;
@@ -78,7 +93,7 @@ body {
     font-weight: 500;
     font-family: inherit;
     font-size: 15px;
-    transition: background 0.3s ease;
+    transition: background 0.2s;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -88,11 +103,11 @@ body {
 }
 
 .logout-btn:hover {
-    background: #c62828;
+    background: rgb(124, 19, 19);
 }
 
 .accent-btn {
-    background: #00b4d8;
+    background: var(--color-muted-teal);
     color: white;
     padding: 0 20px;
     border: none;
@@ -101,7 +116,7 @@ body {
     font-weight: 500;
     font-family: inherit;
     font-size: 15px;
-    transition: background 0.3s ease;
+    transition: background 0.2s;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -111,7 +126,7 @@ body {
 }
 
 .accent-btn:hover {
-    background: #0096c7;
+    background: rgb(74, 124, 74);
 }
 
 .container {
@@ -129,12 +144,12 @@ body {
 }
 
 .welcome-card h1 {
-    color: #333;
+    color: var(--color-dark-teal);
     margin-bottom: 10px;
 }
 
 .welcome-card p {
-    color: #666;
+    color: var(--color-cerulean);
     font-size: 18px;
 }
 
@@ -150,22 +165,25 @@ body {
     padding: 30px;
     border-radius: 10px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s;
+    border: 1px solid var(--color-celadon);
     overflow: hidden;
     word-wrap: break-word;
+    transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
 }
 
 .feature-card:hover {
-    transform: translateY(-5px);
+    background: #f8fcf8;
+    transform: translateY(-10px);
+    box-shadow: 0px 20px 40px rgba(49, 211, 43, 0.15);
 }
 
 .feature-card h3 {
-    color: #667eea;
+    color: var(--color-cerulean);
     margin-bottom: 10px;
 }
 
 .feature-card p {
-    color: #666;
+    color: var(--color-cerulean);
     line-height: 1.6;
 }
 
@@ -179,17 +197,17 @@ body {
 }
 
 .feed-container {
-    max-width: 900px;
+    max-width: 700px;
     margin: 40px auto;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
 }
 
 .feed-container>h2 {
     text-align: center;
     margin-bottom: 20px;
-    color: #333;
+    color: var(--color-dark-teal);
     width: 100%;
 }
 
@@ -208,7 +226,7 @@ form p label {
     display: block;
     margin-bottom: 8px;
     font-weight: 500;
-    color: #333;
+    color: var(--color-dark-teal);
 }
 
 form input,
@@ -216,7 +234,7 @@ form textarea,
 form select {
     width: 100%;
     padding: 10px;
-    border: 1px solid #ddd;
+    border: 1px solid var(--color-celadon);
     border-radius: 6px;
     font-size: 14px;
     font-family: inherit;
@@ -231,7 +249,7 @@ form textarea {
 .helptext {
     display: block;
     font-size: 12px;
-    color: #666;
+    color: var(--color-cerulean);
     margin-top: 5px;
 }
 
@@ -246,6 +264,10 @@ form textarea {
     text-decoration: none;
 }
 
+.nav-back-btn:hover {
+    background: rgb(74, 124, 74);
+}
+
 .nav-logout-form {
     display: inline-flex;
     align-items: center;
@@ -256,7 +278,7 @@ form textarea {
 .card-title {
     margin-bottom: 30px;
     text-align: center;
-    color: #333;
+    color: var(--color-dark-teal);
 }
 
 .form-actions {
@@ -276,7 +298,7 @@ form textarea {
 }
 
 .btn-cancel {
-    background: #999;
+    background: var(--color-muted-teal);
     box-shadow: none;
 }
 
@@ -289,13 +311,13 @@ form textarea {
 
 .text-danger {
     margin-bottom: 20px;
-    color: #e53935;
+    color: var(--color-cerulean);
 }
 
 .delete-msg {
     font-size: 18px;
     margin-bottom: 30px;
-    color: #333;
+    color: var(--color-dark-teal);
 }
 
 .delete-actions {
@@ -324,11 +346,11 @@ form textarea {
 
 .follow-req-name {
     text-decoration: none;
-    color: #667eea;
+    color: var(--color-cerulean);
 }
 
 .follow-req-text {
-    color: #666;
+    color: var(--color-cerulean);
     font-size: 16px;
 }
 
@@ -342,7 +364,7 @@ form textarea {
 }
 
 .btn-accept {
-    background: #4caf50;
+    background: var(--color-muted-teal);
     box-shadow: none;
 }
 
@@ -357,4 +379,410 @@ form textarea {
 
 .no-requests-text {
     font-size: 18px;
+}
+
+/* Post Card */
+.post-card {
+    background: white;
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    transition: background 0.15s ease;
+    word-wrap: break-word;
+    max-height: 500px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.post-card-detail {
+    height: auto;
+    overflow: visible;
+}
+
+.post-card:hover {
+    background: #f6fbf8;
+    transform: translateY(-10px);
+    box-shadow: 0px 20px 40px rgba(49, 211, 43, 0.15);
+}
+
+.post-card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.post-card-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--color-muted-teal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: bold;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+.post-card-avatar img {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.post-card-author {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+    min-width: 0;
+}
+
+.post-card-displayname {
+    font-weight: 700;
+    color: var(--color-dark-teal);
+    font-size: 15px;
+    text-decoration: none;
+}
+
+.post-card-displayname:hover {
+    text-decoration: underline;
+}
+
+.post-card-meta {
+    font-size: 13px;
+    color: var(--color-cerulean);
+}
+
+.post-card-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--color-dark-teal);
+    margin-bottom: 4px;
+}
+
+.post-card-title a {
+    color: var(--color-dark-teal);
+    text-decoration: none;
+}
+
+.post-card-title a:hover {
+    text-decoration: underline;
+}
+
+.post-card-body {
+    color: var(--color-dark-teal);
+    font-size: 15px;
+    line-height: 1.5;
+    margin-bottom: 8px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+    flex-shrink: 0;
+}
+
+.post-card-body p {
+    color: var(--color-dark-teal);
+    margin-bottom: 4px;
+}
+
+.post-card-body img {
+    display: none;
+    /* hide inline images in card; shown on detail page */
+}
+
+.post-card-image {
+    display: block;
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid var(--color-celadon);
+    margin-top: 8px;
+}
+
+/* Detail page: no truncation */
+.post-card-detail .post-card-body {
+    max-height: none;
+    overflow: visible;
+    display: block;
+    -webkit-line-clamp: unset;
+}
+
+.post-card-detail .post-card-body img {
+    display: block;
+    max-width: 100%;
+    max-height: 500px;
+    height: auto;
+    border-radius: 12px;
+    border: 1px solid var(--color-celadon);
+    margin: 8px 0;
+}
+
+.post-card-detail .post-card-image {
+    height: auto;
+    max-height: 500px;
+    object-fit: contain;
+}
+
+.post-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-celadon);
+}
+
+.post-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    color: var(--color-cerulean);
+    font-size: 13px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 20px;
+    transition: background 0.15s, color 0.15s;
+    text-decoration: none;
+    font-family: inherit;
+}
+
+.post-action-btn:hover {
+    background: #e3f4f7;
+    color: var(--color-dark-teal);
+}
+
+.post-action-btn.share:hover {
+    background: #eaf5ea;
+    color: var(--color-muted-teal);
+}
+
+/* Comments */
+.comments-section {
+    width: 100%;
+    margin-top: 8px;
+}
+
+.comments-section h2 {
+    color: var(--color-dark-teal);
+    margin-bottom: 14px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.comment-composer {
+    margin-bottom: 20px;
+}
+
+.comment-collapsed,
+.comment-expanded {
+    width: 100%;
+    background: #eef4ef;
+    border: 1px solid var(--color-celadon);
+    border-radius: 28px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.comment-collapsed {
+    padding: 18px 22px;
+    color: #6e6e6e;
+    font-size: 16px;
+    cursor: text;
+}
+
+.comment-collapsed:hover {
+    border-color: var(--color-muted-teal);
+    background: #f4f8f4;
+}
+
+.comment-collapsed:focus {
+    outline: none;
+    border-color: var(--color-muted-teal);
+    box-shadow: 0 0 0 3px rgba(116, 165, 127, 0.15);
+}
+
+.comment-expanded {
+    display: none;
+    padding: 20px 22px 16px;
+}
+
+.comment-composer.is-expanded .comment-collapsed {
+    display: none;
+}
+
+.comment-composer.is-expanded .comment-expanded {
+    display: block;
+}
+
+.comment-expanded textarea {
+    width: 100%;
+    min-height: 110px;
+    border: none;
+    background: transparent;
+    resize: vertical;
+    outline: none;
+    font: inherit;
+    font-size: 16px;
+    color: var(--color-dark-teal);
+    padding: 0;
+    margin: 0;
+}
+
+.comment-expanded textarea::placeholder {
+    color: #7a7a7a;
+}
+
+.comment-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.comment-cancel-btn,
+.comment-submit-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 10px 18px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.comment-cancel-btn {
+    background: #dff0d7;
+    color: var(--color-dark-teal);
+}
+
+.comment-cancel-btn:hover {
+    background: #cfe7c5;
+}
+
+.comment-submit-btn {
+    background: var(--color-dark-emerald);
+    color: white;
+}
+
+.comment-submit-btn:hover {
+    background: var(--color-dark-teal);
+}
+
+.comment {
+    background: white;
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    border: 1px solid #e3ece4;
+}
+
+.comment-author {
+    color: var(--color-dark-teal);
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+
+.comment-body {
+    color: var(--color-dark-teal);
+    line-height: 1.5;
+    margin-bottom: 8px;
+}
+
+.comment-time {
+    color: var(--color-cerulean);
+    font-size: 13px;
+}
+
+.comment-delete-form {
+    margin-top: 6px;
+}
+
+.comment-delete-btn {
+    background: none;
+    border: none;
+    color: rgb(219, 72, 72);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 0;
+}
+
+.comment-delete-btn:hover {
+    text-decoration: underline;
+}
+/* Comment Like/Unlike Styles - ADD THIS ENTIRE SECTION */
+.comment-footer {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-celadon);
+}
+
+.comment-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.comment-like-form {
+    display: inline-block;
+}
+
+.comment-like-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: 1px solid var(--color-celadon);
+    border-radius: 30px;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    color: var(--color-cerulean);
+    text-decoration: none;
+    font-family: inherit;
+}
+
+.comment-like-btn:hover {
+    background: #eaf5ea;
+    border-color: var(--color-muted-teal);
+    color: var(--color-dark-teal);
+}
+
+.comment-like-btn.liked {
+    background: #ff6b6b;
+    color: white;
+    border-color: #ff6b6b;
+}
+
+.comment-like-btn.liked:hover {
+    background: #ff5252;
+    border-color: #ff5252;
+}
+
+.like-count {
+    font-weight: 700;
+    margin-left: 2px;
+}
+
+.comment-like-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--color-cerulean);
+    font-size: 13px;
+    padding: 5px 10px;
 }

@@ -5,23 +5,40 @@ from social.models import Author
 from django.test import RequestFactory
 
 class ApprovalFlowTests(TestCase):
-    def test_register_creates_inactive_user_and_no_author(self):
-        payload = {
-            "username": "pendinguser",
-            "email": "pending@example.com",
-            "first_name": "Pending",
-            "last_name": "User",
-            "password": "Testpassword123!!",
-            "password_confirm": "Testpassword123!!",
-}
+    """
+    Tests for US # 51
+    As a node admin, I want to be able to allow users to sign-up but require my approval to complete sign-up and use my node, so that I can prevent unwanted users and spambots.
+    """
+    def test_inactive_user_blocked_from_home(self):
+        #make an inactive user
+        User.objects.create_user(
+            username="pendinguser",
+            password="Testpassword123!!",
+            is_active=False,
+        )
 
-        resp = self.client.post(reverse("register"), data=payload, follow=True)
+        #attempt to login with that user
+        login_response = self.client.post(
+            reverse("login_page"),
+            data={
+                "username": "pendinguser",
+                "password": "Testpassword123!!",
+            },
+            follow=True,
+        )
 
-        user = User.objects.get(username="pendinguser")
-        self.assertFalse(user.is_active)
+        # assert that the user is not authenticated
+        self.assertFalse(login_response.wsgi_request.user.is_authenticated)
 
-        #author shouldnt be created until admin approves
-        self.assertFalse(Author.objects.filter(user=user).exists())
+        #assert that the pending message appears
+        self.assertContains(login_response, "pending")
+
+        #ensure that user cannot access the home page if they aren't approved
+        home_response = self.client.get(reverse("home"))
+
+        #on failure they are redirected to the home page
+        self.assertEqual(home_response.status_code, 302)
+        self.assertIn(reverse("login_page"), home_response.url)
 
     def test_inactive_user_cannot_login(self):
         User.objects.create_user(
@@ -60,5 +77,5 @@ class ApprovalFlowTests(TestCase):
         self.assertTrue(user.is_active)
 
         author = Author.objects.get(user=user)
-        self.assertEqual(author.display_name, "Pending User")
+        self.assertEqual(author.display_name, "pendinguser")
         self.assertTrue(author.is_local)

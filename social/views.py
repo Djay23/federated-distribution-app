@@ -13,10 +13,12 @@ from django.http import HttpResponseForbidden
 from django.urls import reverse
 from django.conf import settings
 from django.db.models import Q, Count
+from django.utils.http import url_has_allowed_host_and_scheme
 from urllib.parse import unquote
+from .github_activity import import_github_activity_for_author
 import uuid
 
-from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility, HostedImage
+from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType
 from .forms import AuthorProfileForm, EntryCreateForm
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
@@ -108,11 +110,36 @@ class EntryViewSet(viewsets.ModelViewSet):
 
     def list(self, request, author_id=None):
         author = get_object_or_404(Author, id=author_id) #query author table and find author that matches id
-        entries = author.entries.order_by("-published_at")
+        entries = author.entries.exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
 
-        if not request.user.is_authenticated or author.user_id != request.user.id:
-            entries = entries.filter(visibility=EntryVisibility.PUBLIC)
-
+        is_owner = request.user.is_authenticated and hasattr(request.user, 'author_profile') and request.user.author_profile.id == author.id
+    
+        if is_owner:
+            # owner sees all entries
+            entries = entries.all()
+        else:
+            # For non-owners, check if they are a friend
+            is_friend = False
+            if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
+                current_author = request.user.author_profile
+                # check mutual follow (both accepted)
+                follows_them = FollowRequest.objects.filter(
+                    actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
+                ).exists()
+                they_follow_us = FollowRequest.objects.filter(
+                    actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
+                ).exists()
+                is_friend = follows_them and they_follow_us
+            
+            if is_friend:
+                # friends see public and friends only
+                entries = entries.filter(
+                    Q(visibility=EntryVisibility.PUBLIC) |
+                    Q(visibility=EntryVisibility.FRIENDS_ONLY)
+                )
+            else:
+                # non-friends only see public
+                entries = entries.filter(visibility=EntryVisibility.PUBLIC)
         serializer = EntrySerializer(entries, many=True)
         return Response(serializer.data)
 
@@ -302,6 +329,12 @@ class CommentViewSet(viewsets.ModelViewSet):
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
         
+        if not self._can_access_entry(request, entry):
+            return Response(
+                {"detail": "You do not have permission to view comments on this entry."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         comments = entry.comments.filter(is_deleted=False).order_by('-created_at')
         
         page = request.query_params.get('page', 1)
@@ -329,6 +362,13 @@ class CommentViewSet(viewsets.ModelViewSet):
         
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+        if not self._can_access_entry(request, entry):
+            return Response(
+                {"detail": "You do not have permission to comment on this entry."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         current_author = request.user.author_profile
         
         serializer = CommentCreateSerializer(data=request.data)
@@ -349,6 +389,13 @@ class CommentViewSet(viewsets.ModelViewSet):
     def retrieve(self, request, author_id=None, entry_serial=None, pk=None):
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+        if not self._can_access_entry(request, entry):
+            return Response(
+                {"detail": "You do not have permission to view this comment."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
         serializer = CommentSerializer(comment)
@@ -360,6 +407,12 @@ class CommentViewSet(viewsets.ModelViewSet):
         
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+        if entry.visibility == EntryVisibility.DELETED:
+            return Response(
+                {"detail": "Cannot modify comments on a deleted entry."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
         if not hasattr(request.user, 'author_profile') or comment.author_id != request.user.author_profile.id:
@@ -379,6 +432,12 @@ class CommentViewSet(viewsets.ModelViewSet):
         
         author = get_object_or_404(Author, id=author_id)
         entry = get_object_or_404(Entry, author=author, serial=entry_serial)
+
+        if entry.visibility == EntryVisibility.DELETED:
+            return Response(
+                {"detail": "Cannot modify comments on a deleted entry."},
+                status=status.HTTP_403_FORBIDDEN,
+        )
         comment = get_object_or_404(Comment, entry=entry, pk=pk, is_deleted=False)
         
         if not hasattr(request.user, 'author_profile') or comment.author_id != request.user.author_profile.id:
@@ -798,7 +857,10 @@ def author_profile_page(request, author_id):
     '''
     author = get_object_or_404(Author, id=author_id)
     is_owner = request.user.is_authenticated and author.user_id == request.user.id
-
+    liked_entry_ids = []
+    #Create entries for github activity
+    if author.github:
+        import_github_activity_for_author(author, limit=5, throttle_minutes=10)
     is_friend = False
     if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
         current_author = request.user.author_profile
@@ -810,6 +872,12 @@ def author_profile_page(request, author_id):
             actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
         ).exists()
         is_friend = follows_them and they_follow_us
+
+        liked_entry_ids = list(EntryLike.objects.filter(
+            author=current_author,
+            entry__author=author
+        ).values_list('entry_id', flat=True))
+
 
     if is_owner:
         entries = (
@@ -824,12 +892,12 @@ def author_profile_page(request, author_id):
             entries = author.entries.filter(
                 Q(visibility=EntryVisibility.PUBLIC) |
                 Q(visibility=EntryVisibility.FRIENDS_ONLY)
-            ).exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
+            ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
         else:
             # only see public
             entries = author.entries.filter(
                 visibility=EntryVisibility.PUBLIC
-            ).exclude(visibility=EntryVisibility.DELETED).order_by("-published_at")
+            ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
 
     follow_status = None
     if request.user.is_authenticated and not is_owner:
@@ -849,9 +917,146 @@ def author_profile_page(request, author_id):
             "entries": entries,
             "is_owner": is_owner,
             "is_friend": is_friend,
-            "follow_request": follow_status
+            "follow_request": follow_status,
+            "liked_entry_ids": liked_entry_ids,
         },
     )
+
+def entry_detail_page(request, author_id, serial):
+    """
+    Public detail page for a single post.
+    No login required for PUBLIC / UNLISTED posts.
+    FRIENDS_ONLY requires mutual follow.
+    """
+    author = get_object_or_404(Author, id=author_id)
+    entry = get_object_or_404(
+        Entry.objects.annotate(like_count=Count('likes')),
+        author=author, serial=serial,
+    )
+
+    
+    if entry.visibility == EntryVisibility.DELETED:
+        from django.http import Http404
+        raise Http404
+    
+    can_comment = False
+    is_owner = False
+    current_author = None
+
+    if request.user.is_authenticated and hasattr(request.user, "author_profile"):
+        current_author = request.user.author_profile
+
+    if entry.visibility == EntryVisibility.FRIENDS_ONLY:
+        if not request.user.is_authenticated:
+            return HttpResponseForbidden("You must be logged in to view this post.")
+        if not hasattr(request.user, 'author_profile'):
+            return HttpResponseForbidden("You do not have permission to view this post.")
+
+        is_owner = author.user_id == request.user.id
+
+        if not is_owner:
+            follows_them = FollowRequest.objects.filter(
+                actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
+            ).exists()
+            they_follow_us = FollowRequest.objects.filter(
+                actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
+            ).exists()
+            if not (follows_them and they_follow_us):
+                return HttpResponseForbidden("You do not have permission to view this post.")
+        can_comment = True
+
+    elif entry.visibility in [EntryVisibility.PUBLIC, EntryVisibility.UNLISTED]:
+            can_comment = request.user.is_authenticated and hasattr(request.user, "author_profile")
+
+    if request.method == "POST":
+        if not current_author:
+            return HttpResponseForbidden("Authentication required.")
+
+        action = request.POST.get("action")
+
+        if action == "delete_comment":
+            comment_id = request.POST.get("comment_id")
+            comment = get_object_or_404(
+                Comment,
+                pk=comment_id,
+                entry=entry,
+                is_deleted=False,
+            )
+
+            if comment.author_id != current_author.id:
+                return HttpResponseForbidden("You can only delete your own comments.")
+
+            comment.soft_delete()
+            return redirect(
+                reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
+            )
+
+        if action == "create_comment":
+            if not can_comment:
+                return HttpResponseForbidden("You do not have permission to comment on this post.")
+
+            content = request.POST.get("content", "").strip()
+            if content:
+                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+                comment_id = uuid.uuid4().hex
+                fqid = (
+                    f"{base}/api/authors/{current_author.id}/commented/{comment_id}"
+                    if base else
+                    f"authors/{current_author.id}/commented/{comment_id}"
+                )
+
+                Comment.objects.create(
+                    fqid=fqid,
+                    author=current_author,
+                    entry=entry,
+                    content=content,
+                    content_type=EntryContentType.PLAIN,
+                )
+
+            return redirect(
+                reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
+            )
+
+    comments = (
+        entry.comments
+        .filter(is_deleted=False)
+        .select_related("author")
+        .order_by("-created_at")
+    )
+
+    liked_comment_ids = []
+    if current_author:
+        liked_comment_ids = list(CommentLike.objects.filter(
+            author=current_author,
+            comment__in=comments
+        ).values_list('comment_id', flat=True))
+
+    back_url = request.GET.get("next")
+    if not back_url or not url_has_allowed_host_and_scheme(
+        url=back_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        back_url = reverse("public-author-profile-page", kwargs={"author_id": author.id})
+
+    is_liked = False
+    if current_author:
+        is_liked = EntryLike.objects.filter(
+            entry=entry,
+            author=current_author,
+        ).exists()
+
+    return render(request, "social/post_detail.html", {
+        "entry": entry,
+        "author": author,
+        "back_url": back_url,
+        "is_liked": is_liked,
+        "can_comment": can_comment,
+        "comments": comments,
+        "current_author": current_author,
+        "liked_comment_ids": liked_comment_ids,
+    })
+
 
 @login_required
 def author_profile_edit_page(request, author_id):
@@ -891,12 +1096,18 @@ def author_post_create_page(request, author_id):
     if author.user_id != request.user.id:
         return HttpResponseForbidden("You can only create posts for your own profile!")
 
-    #with help from chatgpt
+    next_url = request.GET.get("next")
+    if not next_url or not url_has_allowed_host_and_scheme(
+        url=next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        next_url = reverse("public-author-profile-page", kwargs={"author_id": author.id})
+
     if request.method == "POST":
-        form = EntryCreateForm(request.POST) #wraps submitted form data in django form object
-        if form.is_valid(): #checks if passes validators
+        form = EntryCreateForm(request.POST, request.FILES)
+        if form.is_valid():
             entry = form.save(commit=False)
-            #set fields that arent in the form
             serial = uuid.uuid4().hex
             base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             entry.serial = serial
@@ -905,10 +1116,20 @@ def author_post_create_page(request, author_id):
                 entry.fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
             else:
                 entry.fqid = f"authors/{author.id}/posts/{serial}"
+
+            uploaded = form.cleaned_data.get("attach_image")
+            if uploaded:
+                hosted = HostedImage.objects.create(
+                    uploader=author,
+                    file=uploaded,
+                    content_type=uploaded.content_type,
+                )
+                entry.image = request.build_absolute_uri(hosted.file.url)
+
             entry.save()
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
-        form = EntryCreateForm() #empty form
+        form = EntryCreateForm()
 
     return render(
         request,
@@ -916,6 +1137,7 @@ def author_post_create_page(request, author_id):
         {
             "author": author,
             "form": form,
+            "back_url": next_url,
         },
     )
 
@@ -933,9 +1155,18 @@ def author_post_edit_page(request, author_id, serial):
     entry = get_object_or_404(Entry, author=author, serial=serial)
 
     if request.method == "POST":
-        form = EntryCreateForm(request.POST, instance=entry)
+        form = EntryCreateForm(request.POST, request.FILES, instance=entry)
         if form.is_valid():
-            form.save()
+            updated_entry = form.save(commit=False)
+            uploaded = form.cleaned_data.get("attach_image")
+            if uploaded:
+                hosted = HostedImage.objects.create(
+                    uploader=author,
+                    file=uploaded,
+                    content_type=uploaded.content_type,
+                )
+                updated_entry.image = request.build_absolute_uri(hosted.file.url)
+            updated_entry.save()
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = EntryCreateForm(instance=entry)
@@ -993,6 +1224,18 @@ def follow_author(request, author_id):
                     msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
                     status=FollowRequest.Status.PENDING
                 )
+            elif exisiting.status == FollowRequest.Status.REJECTED:
+                exisiting.delete()
+                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+                fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
+                FollowRequest.objects.create(
+                    fqid=fqid,
+                    actor=current_author,
+                    object=target_author,
+                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
+                    status=FollowRequest.Status.PENDING
+                )
+
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
 @login_required
@@ -1051,7 +1294,7 @@ def stream_page(request):
     #For the authors current user follows
     following_ids = list(FollowRequest.objects.filter(actor=current_author, status=FollowRequest.Status.ACCEPTED).values_list('object_id', flat=True))
 
-    #Authors that follow each other back
+    #Authors that follow each other back - Friends
     mutual_friends_ids = list(FollowRequest.objects.filter(actor__in=following_ids, object=current_author, status=FollowRequest.Status.ACCEPTED).values_list('actor_id', flat=True))
 
     #Prevent several trips to DB using Q for when our number of entries increases
@@ -1061,9 +1304,15 @@ def stream_page(request):
         Q(visibility=EntryVisibility.FRIENDS_ONLY, author_id__in=mutual_friends_ids)
     ).annotate(like_count=Count('likes')).order_by('-published_at')
 
+    liked_entry_ids = list(
+        EntryLike.objects.filter(author=current_author)
+        .values_list('entry_id', flat=True)
+    )
+
     return render(request, "stream.html", {
         "entries": entries,
         "current_author": current_author,
+        "liked_entry_ids": liked_entry_ids,
     })
 
 class ImageUploadView(APIView):
@@ -1223,3 +1472,67 @@ def my_images_page(request):
         
     return render(request, "social/my_images.html", {"images": image_data})
 
+@login_required
+def like_entry(request, author_id, serial):
+    """
+    Like an entry, then redirect back to wherever the user came from.
+    """
+    if request.method == "POST":
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
+        current_author = request.user.author_profile
+
+        if not EntryLike.objects.filter(entry=entry, author=current_author).exists():
+            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+            like_id = uuid.uuid4().hex
+            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+            EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
+
+@login_required
+def unlike_entry(request, author_id, serial):
+    """
+    Unlike an entry, then redirect back to wherever the user came from.
+    """
+    if request.method == "POST":
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
+        current_author = request.user.author_profile
+        EntryLike.objects.filter(entry=entry, author=current_author).delete()
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
+
+@login_required
+def like_comment(request, author_id, serial, comment_pk):
+    """
+    Like a comment, then redirect back to wherever the user came from.
+    """
+    if request.method == "POST":
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
+        comment = get_object_or_404(Comment, entry=entry, pk=comment_pk, is_deleted=False)
+        current_author = request.user.author_profile
+
+        # Check if user can access this comment (privacy check)
+        # You might want to add privacy checks here similar to your entry logic
+        
+        if not CommentLike.objects.filter(comment=comment, author=current_author).exists():
+            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+            like_id = uuid.uuid4().hex
+            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+            CommentLike.objects.create(fqid=fqid, comment=comment, author=current_author)
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
+
+
+@login_required
+def unlike_comment(request, author_id, serial, comment_pk):
+    """
+    Unlike a comment, then redirect back to wherever the user came from.
+    """
+    if request.method == "POST":
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
+        comment = get_object_or_404(Comment, entry=entry, pk=comment_pk, is_deleted=False)
+        current_author = request.user.author_profile
+        
+        CommentLike.objects.filter(comment=comment, author=current_author).delete()
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))

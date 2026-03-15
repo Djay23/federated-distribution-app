@@ -22,14 +22,17 @@
     {% for entry in entries %}
     <div class="entry-card">
         <h3>{{ entry.title }}</h3>
-        <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{
-                entry.author.display_name }}</a></p>
+        <p><strong>By:</strong> <a href="{% url 'public-author-profile-page' entry.author.id %}">{{entry.author.display_name }}</a></p>
 
         {% if entry.content_type == "text/markdown" %}
         {% load markdownify %}
         <div>{{ entry.content|markdownify|safe }}</div>
         {% else %}
         <p style="white-space: pre-wrap;">{{ entry.content }}</p>
+        {% endif %}
+
+        {% if entry.image %}
+        <img src="{{ entry.image }}" alt="{{ entry.title }}" style="max-width: 100%; border-radius: 8px; margin-top: 10px;">
         {% endif %}
 
         <small style="color: #666;">Published: {{ entry.published_at|date:"F d, Y g:i A" }}</small>
