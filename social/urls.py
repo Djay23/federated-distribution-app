@@ -129,10 +129,10 @@ urlpatterns = [
         views.like_comment,
         name='like-comment'
     ),
-
+    
     path(
-    'authors/<uuid:author_id>/posts/<str:serial>/comments/<int:comment_pk>/unlike/',
-    views.unlike_comment,
-    name='unlike-comment'
+        'authors/<uuid:author_id>/posts/<str:serial>/comments/<int:comment_pk>/unlike/',
+        views.unlike_comment,
+        name='unlike-comment'
     ),
 ]
