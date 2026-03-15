@@ -398,6 +398,7 @@ form textarea {
 
 .post-card-detail {
     height: auto;
+    max-height: none;
     overflow: visible;
 }
 
@@ -496,11 +497,32 @@ form textarea {
     /* hide inline images in card; shown on detail page */
 }
 
+/* Markdown inline images fills card like an uploaded image */
+.post-card-body.post-card-body--md {
+    display: block;
+    margin-bottom: 0;
+    overflow: hidden;
+    -webkit-line-clamp: unset;
+}
+
+.post-card-body.post-card-body--md p {
+    margin: 0;
+}
+
+.post-card-body.post-card-body--md img {
+    display: block;
+    width: 100%;
+    height: 300px;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid var(--color-celadon);
+    margin-top: 8px;
+}
+
 .post-card-image {
     display: block;
     width: 100%;
-    flex: 1;
-    min-height: 0;
+    height: 300px;
     object-fit: cover;
     border-radius: 12px;
     border: 1px solid var(--color-celadon);
@@ -523,6 +545,13 @@ form textarea {
     border-radius: 12px;
     border: 1px solid var(--color-celadon);
     margin: 8px 0;
+}
+
+/* Restore normal block flow for p inside detail markdown body */
+.post-card-detail .post-card-body p {
+    display: block;
+    flex: none;
+    min-height: unset;
 }
 
 .post-card-detail .post-card-image {

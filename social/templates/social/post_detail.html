@@ -57,13 +57,15 @@
                 {% endif %}
 
                 {% if entry.content %}
-                <div class="post-card-body">
-                    {% if entry.content_type == "text/markdown" %}
+                {% if entry.content_type == "text/markdown" %}
+                <div class="post-card-body post-card-body--md">
                     {{ entry.content|markdownify|safe }}
-                    {% else %}
-                    <p style="white-space: pre-wrap;">{{ entry.content }}</p>
-                    {% endif %}
                 </div>
+                {% else %}
+                <div class="post-card-body">
+                    <p style="white-space: pre-wrap;">{{ entry.content }}</p>
+                </div>
+                {% endif %}
                 {% endif %}
 
                 {% if entry.image %}
