@@ -123,5 +123,16 @@ urlpatterns = [
         views.LikedViewSet.as_view({"get": "list"}),
         name="liked-list",
     ),
+    # Comments Liked (comments the user has liked)
+    path(
+        'authors/<uuid:author_id>/posts/<str:serial>/comments/<int:comment_pk>/like/',
+        views.like_comment,
+        name='like-comment'
+    ),
 
+    path(
+    'authors/<uuid:author_id>/posts/<str:serial>/comments/<int:comment_pk>/unlike/',
+    views.unlike_comment,
+    name='unlike-comment'
+    ),
 ]

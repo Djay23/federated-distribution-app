@@ -290,6 +290,35 @@ class Comment(models.Model):
     def __str__(self):
         return f'Comment by {self.author.display_name} on Entry {self.entry_id}'
 
+class CommentLike(models.Model):
+    """
+    A like on a comment.
+    """
+    fqid = models.URLField(max_length=512, unique=True)
+    comment = models.ForeignKey(
+        Comment,
+        on_delete=models.CASCADE,
+        related_name="likes",
+    )
+    author = models.ForeignKey(
+        "Author",
+        on_delete=models.CASCADE,
+        related_name="comment_likes",
+    )
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["comment", "author"], name="uniq_comment_like_per_author"),
+        ]
+        indexes = [
+            models.Index(fields=["comment", "created_at"], name="idx_commentlike_comment_time"),
+            models.Index(fields=["author", "created_at"], name="idx_commentlike_author_time"),
+        ]
+
+    def __str__(self) -> str:
+        return f"CommentLike(comment={self.comment_id}, author={self.author_id})"
+
 
 class Likes(models.Model):
     '''

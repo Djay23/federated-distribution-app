@@ -18,7 +18,7 @@ from urllib.parse import unquote
 from .github_activity import import_github_activity_for_author
 import uuid
 
-from .models import Author, Entry, EntryLike, Comment, FollowRequest, EntryVisibility, HostedImage, EntryContentType
+from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType
 from .forms import AuthorProfileForm, EntryCreateForm
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
@@ -324,38 +324,6 @@ class CommentViewSet(viewsets.ModelViewSet):
         if self.action in ["create", "update", "partial_update"]:
             return CommentCreateSerializer
         return CommentSerializer
-    
-    def _can_access_entry(self, request, entry):
-        if entry.visibility == EntryVisibility.DELETED:
-            return False
-
-        if entry.visibility in [EntryVisibility.PUBLIC, EntryVisibility.UNLISTED]:
-            return True
-
-        if not request.user.is_authenticated or not hasattr(request.user, "author_profile"):
-            return False
-
-        current_author = request.user.author_profile
-
-        if entry.author_id == current_author.id:
-            return True
-
-        if entry.visibility == EntryVisibility.FRIENDS_ONLY:
-            follows_them = FollowRequest.objects.filter(
-                actor=current_author,
-                object=entry.author,
-                status=FollowRequest.Status.ACCEPTED,
-            ).exists()
-
-            they_follow_us = FollowRequest.objects.filter(
-                actor=entry.author,
-                object=current_author,
-                status=FollowRequest.Status.ACCEPTED,
-            ).exists()
-
-            return follows_them and they_follow_us
-
-        return False
 
     def list(self, request, author_id=None, entry_serial=None):
         author = get_object_or_404(Author, id=author_id)
@@ -1056,6 +1024,13 @@ def entry_detail_page(request, author_id, serial):
         .order_by("-created_at")
     )
 
+    liked_comment_ids = []
+    if current_author:
+        liked_comment_ids = list(CommentLike.objects.filter(
+            author=current_author,
+            comment__in=comments
+        ).values_list('comment_id', flat=True))
+
     back_url = request.GET.get("next")
     if not back_url or not url_has_allowed_host_and_scheme(
         url=back_url,
@@ -1079,6 +1054,7 @@ def entry_detail_page(request, author_id, serial):
         "can_comment": can_comment,
         "comments": comments,
         "current_author": current_author,
+        "liked_comment_ids": liked_comment_ids,
     })
 
 
@@ -1524,3 +1500,39 @@ def unlike_entry(request, author_id, serial):
         EntryLike.objects.filter(entry=entry, author=current_author).delete()
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
+
+@login_required
+def like_comment(request, author_id, serial, comment_pk):
+    """
+    Like a comment, then redirect back to wherever the user came from.
+    """
+    if request.method == "POST":
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
+        comment = get_object_or_404(Comment, entry=entry, pk=comment_pk, is_deleted=False)
+        current_author = request.user.author_profile
+
+        # Check if user can access this comment (privacy check)
+        # You might want to add privacy checks here similar to your entry logic
+        
+        if not CommentLike.objects.filter(comment=comment, author=current_author).exists():
+            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+            like_id = uuid.uuid4().hex
+            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+            CommentLike.objects.create(fqid=fqid, comment=comment, author=current_author)
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
+
+
+@login_required
+def unlike_comment(request, author_id, serial, comment_pk):
+    """
+    Unlike a comment, then redirect back to wherever the user came from.
+    """
+    if request.method == "POST":
+        entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
+        comment = get_object_or_404(Comment, entry=entry, pk=comment_pk, is_deleted=False)
+        current_author = request.user.author_profile
+        
+        CommentLike.objects.filter(comment=comment, author=current_author).delete()
+
+    return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
