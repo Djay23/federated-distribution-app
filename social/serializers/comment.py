@@ -12,6 +12,8 @@ class CommentSerializer(serializers.ModelSerializer):
     contentType = serializers.CharField(source="content_type")
     published = serializers.DateTimeField(source="created_at", read_only=True)
 
+    likes_count = serializers.IntegerField(source='likes.count', read_only=True)
+
     class Meta:
         model = Comment
         fields = [
@@ -22,6 +24,7 @@ class CommentSerializer(serializers.ModelSerializer):
             "content",
             "contentType",
             "published",
+            "likes_count"
         ]
 
     def get_type(self, obj):

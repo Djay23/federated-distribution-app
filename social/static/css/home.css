@@ -721,3 +721,68 @@ form textarea {
 .comment-delete-btn:hover {
     text-decoration: underline;
 }
+/* Comment Like/Unlike Styles - ADD THIS ENTIRE SECTION */
+.comment-footer {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-celadon);
+}
+
+.comment-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.comment-like-form {
+    display: inline-block;
+}
+
+.comment-like-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: 1px solid var(--color-celadon);
+    border-radius: 30px;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    color: var(--color-cerulean);
+    text-decoration: none;
+    font-family: inherit;
+}
+
+.comment-like-btn:hover {
+    background: #eaf5ea;
+    border-color: var(--color-muted-teal);
+    color: var(--color-dark-teal);
+}
+
+.comment-like-btn.liked {
+    background: #ff6b6b;
+    color: white;
+    border-color: #ff6b6b;
+}
+
+.comment-like-btn.liked:hover {
+    background: #ff5252;
+    border-color: #ff5252;
+}
+
+.like-count {
+    font-weight: 700;
+    margin-left: 2px;
+}
+
+.comment-like-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--color-cerulean);
+    font-size: 13px;
+    padding: 5px 10px;
+}

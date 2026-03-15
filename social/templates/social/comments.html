@@ -39,6 +39,28 @@
                 <p class="comment-body">{{ comment.content|linebreaksbr }}</p>
                 <p class="comment-time">{{ comment.created_at|date:"F j, Y, g:i a" }}</p>
 
+                <div class="comment-footer">
+                    <div class="comment-actions">
+                        {% if user.is_authenticated %}
+                            {% if comment.id in liked_comment_ids %}
+                                <form method="POST" action="{% url 'unlike-comment' author.id entry.serial comment.id %}" class="comment-like-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="comment-like-btn liked">
+                                        ❤️ <span class="like-count">{{ comment.likes.count }}</span>
+                                    </button>
+                                </form>
+                            {% else %}
+                                <form method="POST" action="{% url 'like-comment' author.id entry.serial comment.id %}" class="comment-like-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="comment-like-btn">
+                                        🤍 <span class="like-count">{{ comment.likes.count }}</span>
+                                    </button>
+                                </form>
+                            {% endif %}
+                        {% else %}
+                            <span class="comment-like-count">❤️ {{ comment.likes.count }}</span>
+                        {% endif %}
+
                 {% if current_author and comment.author_id == current_author.id %}
                     <form method="POST" class="comment-delete-form">
                         {% csrf_token %}
@@ -47,6 +69,8 @@
                         <button type="submit" class="comment-delete-btn">Delete</button>
                     </form>
                 {% endif %}
+                    </div>  
+                </div> 
             </div>
         {% endfor %}
     {% else %}
