@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.conf import settings
 from django.db.models import Q, Count
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.http import Http404
 from urllib.parse import unquote
 from .github_activity import import_github_activity_for_author
 import uuid
@@ -324,6 +325,39 @@ class CommentViewSet(viewsets.ModelViewSet):
         if self.action in ["create", "update", "partial_update"]:
             return CommentCreateSerializer
         return CommentSerializer
+    
+    def _can_access_entry(self, request, entry):
+        """Check if user can access this entry and its comments"""
+        if entry.visibility == EntryVisibility.PUBLIC:
+            return True
+        
+        if entry.visibility == EntryVisibility.UNLISTED:
+            return True
+        
+        if entry.visibility == EntryVisibility.FRIENDS_ONLY:
+            if not request.user.is_authenticated:
+                return False
+            if not hasattr(request.user, 'author_profile'):
+                return False
+            
+            current_author = request.user.author_profile
+            is_owner = entry.author.user_id == request.user.id
+            if is_owner:
+                return True
+            
+            # Check if they are friends
+            follows_them = FollowRequest.objects.filter(
+                actor=current_author, object=entry.author, status=FollowRequest.Status.ACCEPTED
+            ).exists()
+            they_follow_us = FollowRequest.objects.filter(
+                actor=entry.author, object=current_author, status=FollowRequest.Status.ACCEPTED
+            ).exists()
+            return follows_them and they_follow_us
+        
+        if entry.visibility == EntryVisibility.DELETED:
+            return False
+        
+        return False
 
     def list(self, request, author_id=None, entry_serial=None):
         author = get_object_or_404(Author, id=author_id)
@@ -1511,8 +1545,8 @@ def like_comment(request, author_id, serial, comment_pk):
         comment = get_object_or_404(Comment, entry=entry, pk=comment_pk, is_deleted=False)
         current_author = request.user.author_profile
 
-        # Check if user can access this comment (privacy check)
-        # You might want to add privacy checks here similar to your entry logic
+        if entry.visibility == EntryVisibility.DELETED:
+            raise Http404("Entry has been deleted")
         
         if not CommentLike.objects.filter(comment=comment, author=current_author).exists():
             base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
