@@ -1,17 +1,28 @@
 import io
+import shutil
+import tempfile
 from PIL import Image
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from social.models import Author, EntryVisibility, EntryContentType
 
+TEMP_MEDIA_ROOT = tempfile.mkdtemp()
+
+@override_settings(MEDIA_ROOT=TEMP_MEDIA_ROOT)
 class ImageHostingCommonMarkTests(APITestCase):
     """
     Tests for User Story: "As a node admin, images can be hosted on my node,
     so that my users can use them in their CommonMark entries."
     """
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(TEMP_MEDIA_ROOT, ignore_errors=True)
+        super().tearDownClass()
 
     def setUp(self):
         """Create a local user + Author."""
@@ -55,9 +66,11 @@ class ImageHostingCommonMarkTests(APITestCase):
             "visibility": EntryVisibility.PUBLIC
         }
         create_resp = self.client.post(entry_create_url, post_data, format="json")
-        self.assertEqual(create_resp.status_code, 201)
+        self.assertEqual(create_resp.status_code, 201, f"Failed to create entry: {create_resp.content}")
         
-        post_serial = create_resp.json().get("serial") or create_resp.json().get("id").split('/')[-1]
+        response_json = create_resp.json()
+        self.assertTrue(response_json.get("serial") or response_json.get("id"), "Response missing ID or serial.")
+        post_serial = response_json.get("serial") or response_json.get("id").split('/')[-1]
 
         # 3) Fetch the entry via entry detail endpoint (which renders HTML using django-markdownify)
         # Using the standard UI route as the API explicitly leaves 'content' as raw markdown
@@ -76,13 +89,14 @@ class ImageHostingCommonMarkTests(APITestCase):
         self.assertIn('alt="my hosted image"', rendered_html, "The markdown parser should preserve the alt text.")
 
     def test_commonmark_preserves_img_but_strips_script(self):
-        """Optional: Verify django-markdownify strips malicious injected script tags."""
+        """Verify django-markdownify strips malicious injected script tags."""
         self.client.force_login(self.user)
 
         # 1) Upload and host an image
         upload_url = reverse("image-upload")
         dummy_image = self._generate_dummy_image()
         upload_resp = self.client.post(upload_url, {"image": dummy_image}, format="multipart")
+        self.assertEqual(upload_resp.status_code, 201, "Failed to upload image during XSS test")
         hosted_url = upload_resp.json().get("url")
 
         # 2) Create a malicious entry containing both Good Markdown Img & Bad XSS Script
@@ -96,13 +110,18 @@ class ImageHostingCommonMarkTests(APITestCase):
             "visibility": EntryVisibility.PUBLIC
         }
         create_resp = self.client.post(entry_create_url, post_data, format="json")
-        post_serial = create_resp.json().get("serial") or create_resp.json().get("id").split('/')[-1]
+        self.assertEqual(create_resp.status_code, 201, f"Failed to create entry: {create_resp.content}")
+        
+        response_json = create_resp.json()
+        self.assertTrue(response_json.get("serial") or response_json.get("id"), "Response missing ID or serial.")
+        post_serial = response_json.get("serial") or response_json.get("id").split('/')[-1]
 
         # 3) Fetch the rendered HTML
         entry_detail_html_url = reverse("entry-detail-page", kwargs={
             "author_id": self.author.id, "serial": post_serial
         })
         html_resp = self.client.get(entry_detail_html_url)
+        self.assertEqual(html_resp.status_code, 200, "Failed to fetch rendered HTML page")
         rendered_html = html_resp.content.decode("utf-8")
 
         # Ensure image is safely preserved
@@ -111,3 +130,4 @@ class ImageHostingCommonMarkTests(APITestCase):
 
         # Ensure script tag is stripped by django-markdownify (Bleach strips tags, but leaves inner text)
         self.assertNotIn("<script>alert('XSS Attack');</script>", rendered_html)
+
