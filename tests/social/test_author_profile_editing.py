@@ -1,8 +1,27 @@
+import shutil
+import struct
+import tempfile
+import zlib
+
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
-from social.models import Author
+from social.models import Author, HostedImage
+
+
+def _make_png():
+    """Return raw bytes for a valid 1×1 white RGB PNG."""
+    sig = b'\x89PNG\r\n\x1a\n'
+
+    def chunk(name, data=b''):
+        raw = name + data
+        return struct.pack('>I', len(data)) + raw + struct.pack('>I', zlib.crc32(raw) & 0xFFFFFFFF)
+
+    ihdr_data = struct.pack('>II', 1, 1) + bytes([8, 2, 0, 0, 0])
+    idat_data = zlib.compress(b'\x00\xff\xff\xff')
+    return sig + chunk(b'IHDR', ihdr_data) + chunk(b'IDAT', idat_data) + chunk(b'IEND')
 
 
 class AuthorProfileEditingTests(TestCase):
@@ -344,3 +363,116 @@ class AuthorProfileEditingTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.owner_author.refresh_from_db()
         self.assertEqual(self.owner_author.description, long_description)
+
+
+class ProfileImageUploadTests(TestCase):
+
+    def setUp(self):
+        self.media_root = tempfile.mkdtemp()
+        self.owner_user = User.objects.create_user(username="owner", password="pass123")
+        self.owner_author = Author.objects.get(user=self.owner_user)
+        self.owner_author.display_name = "Original Name"
+        self.owner_author.profile_image = "https://example.com/original.png"
+        self.owner_author.is_local = True
+        self.owner_author.save()
+
+    def tearDown(self):
+        shutil.rmtree(self.media_root, ignore_errors=True)
+
+    def _edit_url(self):
+        return reverse("public-author-profile-edit-page", kwargs={"author_id": self.owner_author.id})
+
+    def _png_file(self, name="photo.png"):
+        return SimpleUploadedFile(name, _make_png(), content_type="image/png")
+
+    def test_upload_sets_profile_image_to_hosted_url(self):
+        """Uploading a PNG creates a HostedImage record and sets profile_image to its URL."""
+        self.client.force_login(self.owner_user)
+
+        with self.settings(MEDIA_ROOT=self.media_root):
+            response = self.client.post(
+                self._edit_url(),
+                {
+                    "display_name": "Original Name",
+                    "description": "",
+                    "profile_image": "",
+                    "github": "",
+                    "upload_image": self._png_file(),
+                },
+            )
+
+        self.assertRedirects(
+            response,
+            reverse("public-author-profile-page", kwargs={"author_id": self.owner_author.id}),
+        )
+        self.owner_author.refresh_from_db()
+        self.assertTrue(self.owner_author.profile_image)
+        self.assertEqual(HostedImage.objects.filter(uploader=self.owner_author).count(), 1)
+
+    def test_uploaded_file_takes_priority_over_url_field(self):
+        """When both a file and a URL are submitted, the uploaded file wins."""
+        self.client.force_login(self.owner_user)
+        manual_url = "https://example.com/manual.png"
+
+        with self.settings(MEDIA_ROOT=self.media_root):
+            response = self.client.post(
+                self._edit_url(),
+                {
+                    "display_name": "Original Name",
+                    "description": "",
+                    "profile_image": manual_url,
+                    "github": "",
+                    "upload_image": self._png_file(),
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.owner_author.refresh_from_db()
+        self.assertNotEqual(self.owner_author.profile_image, manual_url)
+        self.assertEqual(HostedImage.objects.filter(uploader=self.owner_author).count(), 1)
+
+    def test_non_image_file_upload_fails_validation(self):
+        """Uploading a non-image file fails form validation and leaves profile_image unchanged."""
+        self.client.force_login(self.owner_user)
+
+        with self.settings(MEDIA_ROOT=self.media_root):
+            response = self.client.post(
+                self._edit_url(),
+                {
+                    "display_name": "Original Name",
+                    "description": "",
+                    "profile_image": "",
+                    "github": "",
+                    "upload_image": SimpleUploadedFile(
+                        "doc.txt", b"not an image", content_type="text/plain"
+                    ),
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.owner_author.refresh_from_db()
+        self.assertEqual(self.owner_author.profile_image, "https://example.com/original.png")
+        self.assertEqual(HostedImage.objects.filter(uploader=self.owner_author).count(), 0)
+
+    def test_url_field_saves_when_no_file_uploaded(self):
+        """Submitting only a URL (no file) saves the URL directly to profile_image."""
+        self.client.force_login(self.owner_user)
+        new_url = "https://example.com/new.png"
+
+        response = self.client.post(
+            self._edit_url(),
+            {
+                "display_name": "Original Name",
+                "description": "",
+                "profile_image": new_url,
+                "github": "",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("public-author-profile-page", kwargs={"author_id": self.owner_author.id}),
+        )
+        self.owner_author.refresh_from_db()
+        self.assertEqual(self.owner_author.profile_image, new_url)
+        self.assertEqual(HostedImage.objects.filter(uploader=self.owner_author).count(), 0)

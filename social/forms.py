@@ -4,6 +4,8 @@ from .models import Author, Entry
 
 
 class AuthorProfileForm(forms.ModelForm):
+    upload_image = forms.ImageField(required=False, label="Upload Profile Image")
+
     class Meta:
         model = Author
         fields = ["display_name", "description", "profile_image", "github"]
