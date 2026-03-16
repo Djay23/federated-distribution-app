@@ -1103,9 +1103,18 @@ def author_profile_edit_page(request, author_id):
         return HttpResponseForbidden("You can only edit your own profile!")
 
     if request.method == "POST":
-        form = AuthorProfileForm(request.POST, instance=author)
+        form = AuthorProfileForm(request.POST, request.FILES, instance=author)
         if form.is_valid():
-            form.save()
+            profile = form.save(commit=False)
+            uploaded = form.cleaned_data.get("upload_image")
+            if uploaded:
+                hosted = HostedImage.objects.create(
+                    uploader=author,
+                    file=uploaded,
+                    content_type=uploaded.content_type,
+                )
+                profile.profile_image = request.build_absolute_uri(hosted.file.url)
+            profile.save()
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = AuthorProfileForm(instance=author)
