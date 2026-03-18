@@ -38,6 +38,25 @@
 
                 {{ form.as_p }}
 
+                <div id="image-clear-container" style="display:none; margin: -10px 0 10px 0;">
+                    <button type="button" onclick="clearImageInput()" style="background: #e74c3c; color: white; border: none; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px;">Remove Selected Image</button>
+                </div>
+                <script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    var fileInput = document.getElementById('id_attach_image');
+                    if (fileInput) {
+                        fileInput.addEventListener('change', function() {
+                            document.getElementById('image-clear-container').style.display = fileInput.files.length > 0 ? 'block' : 'none';
+                        });
+                    }
+                });
+                function clearImageInput() {
+                    var fileInput = document.getElementById('id_attach_image');
+                    if (fileInput) { fileInput.value = ''; }
+                    document.getElementById('image-clear-container').style.display = 'none';
+                }
+                </script>
+
                 <div class="form-actions">
                     <button type="submit" class="accent-btn btn-large">Publish Post</button>
                 </div>
