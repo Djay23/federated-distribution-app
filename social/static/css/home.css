@@ -390,10 +390,8 @@ form textarea {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     transition: background 0.15s ease;
     word-wrap: break-word;
-    max-height: 500px;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
 }
 
 .post-card-detail {
