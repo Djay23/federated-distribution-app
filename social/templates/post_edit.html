@@ -40,11 +40,38 @@
 				{{ form.as_p }}
 
 				{% if entry.image %}
-				<div style="margin: 15px 0;">
+				<div style="margin: 15px 0;" id="current-image-container">
 					<p style="color: #666; font-size: 14px;">Current image:</p>
-					<img src="{{ entry.image }}" alt="attached" style="max-width: 300px; border-radius: 8px;">
+					<img src="{{ entry.image }}" alt="attached" style="max-width: 300px; border-radius: 8px;"><br>
+					<button type="button" onclick="removeCurrentImage()" style="margin-top: 8px; background: #e74c3c; color: white; border: none; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px;">Remove Image</button>
 				</div>
+				<div id="image-removed-msg" style="display:none; color: #e74c3c; font-size: 13px; margin: 5px 0;">Image will be removed on save.</div>
+				<input type="hidden" name="remove_image" id="remove_image_field" value="0">
 				{% endif %}
+
+				<div id="new-image-clear-container" style="display:none; margin: -8px 0 10px 0;">
+					<button type="button" onclick="clearNewImageInput()" style="background: #e74c3c; color: white; border: none; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px;">Remove Selected Image</button>
+				</div>
+				<script>
+				function removeCurrentImage() {
+					document.getElementById('current-image-container').style.display = 'none';
+					document.getElementById('remove_image_field').value = '1';
+					document.getElementById('image-removed-msg').style.display = 'block';
+				}
+				function clearNewImageInput() {
+					var fileInput = document.getElementById('id_attach_image');
+					if (fileInput) { fileInput.value = ''; }
+					document.getElementById('new-image-clear-container').style.display = 'none';
+				}
+				document.addEventListener('DOMContentLoaded', function() {
+					var fileInput = document.getElementById('id_attach_image');
+					if (fileInput) {
+						fileInput.addEventListener('change', function() {
+							document.getElementById('new-image-clear-container').style.display = fileInput.files.length > 0 ? 'block' : 'none';
+						});
+					}
+				});
+				</script>
 
 				<div class="form-actions">
 					<button type="submit" class="accent-btn btn-large">Save Post</button>

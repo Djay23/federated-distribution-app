@@ -1209,6 +1209,8 @@ def author_post_edit_page(request, author_id, serial):
                     content_type=uploaded.content_type,
                 )
                 updated_entry.image = request.build_absolute_uri(hosted.file.url)
+            elif request.POST.get('remove_image') == '1':
+                updated_entry.image = ''
             updated_entry.save()
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
