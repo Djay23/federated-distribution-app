@@ -25,11 +25,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-k$!($a)@g)1fik=k&r^tda7ct3taz251nbc1c4_d%)j79p@w%5'
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+#Django secret key from .env
+SECRET_KEY = os.environ.get('SECRET_KEY', 'fallback-dev-key-only')
+DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
@@ -215,4 +213,13 @@ CSP_SCRIPT_SRC = ("'self'",)
 CSP_STYLE_SRC = ("'self'",)
 CSP_IMG_SRC = ("'self'", 'data:')
 CSP_FONT_SRC = ("'self'",)
+
+#Security settings for prod
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 3600
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
 
