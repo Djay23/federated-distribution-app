@@ -405,9 +405,27 @@ class HostedImage(models.Model):
         return f"HostedImage({self.id}, uploader={self.uploader_id})"
 
 
-# class Node(models.Model):
-#     """
-#     Placeholder for Node model (federation, Part 3+).
-#     TODO: Implement fully when needed.
-#     """
-#     pass
+class Node(models.Model):
+    """
+    MODIFY IF NEEDED
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    host = models.URLField(max_length=512, unique=True)
+    api_base = models.URLField(max_length=512, unique=True)
+    display_name = models.CharField(max_length=255, blank=True)
+
+    is_active = models.BooleanField(default=True, db_index=True)
+    is_approved = models.BooleanField(default=False, db_index=True)
+
+    outbound_username = models.CharField(max_length=255, blank=True)
+    outbound_password = models.CharField(max_length=255, blank=True)
+    inbound_username = models.CharField(max_length=255, blank=True)
+    inbound_password = models.CharField(max_length=255, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["is_active", "is_approved"], name="idx_node_active_approved"),
+        ]
