@@ -33,12 +33,47 @@
         <div class="feed-container">
             <h1 class="card-title" style="margin-bottom: 30px;">Find Friends</h1>
 
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="feature-card {{ message.tags }}" style="margin-bottom: 20px;">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+
             <div class="feature-card" style="margin-bottom: 40px; text-align: center;">
                 <form method="get" action="{% url 'author-search-page' %}"
                     style="display: flex; gap: 10px; justify-content: center; max-width: 500px; margin: 0 auto;">
                     <input type="text" name="q" placeholder="Enter author display name..." value="{{ query }}" required
                         style="flex: 1; padding: 12px; border: 1px solid #ccc; border-radius: 4px; font-size: 16px;">
                     <button type="submit" class="accent-btn" style="padding: 12px 24px;">Search</button>
+                </form>
+            </div>
+
+            <div class="feature-card" style="margin-bottom: 40px; text-align: center;">
+                <h3 style="margin-bottom: 15px;">Follow Remote Author</h3>
+            
+                <form method="post" style="max-width: 500px; margin: 0 auto;">
+                    {% csrf_token %}
+            
+                    <input
+                        type="text"
+                        name="remote_author_id"
+                        placeholder="https://remote-node.com/api/authors/uuid"
+                        required
+                        style="width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 4px;"
+                    >
+            
+                    <input
+                        type="text"
+                        name="remote_author_display_name"
+                        placeholder="Remote display name (optional)"
+                        style="width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 4px;"
+                    >
+            
+                    <button type="submit" class="accent-btn" style="padding: 12px 24px;">
+                        Follow Remote Author
+                    </button>
                 </form>
             </div>
 
