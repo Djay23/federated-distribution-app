@@ -85,8 +85,20 @@ def send_follow_to_remote_author(local_author, remote_author):
     """
     Send a Follow activity from a local author to a remote author's inbox.
     """
+    known_node = Node.objects.filter(
+        is_active=True,
+        is_approved=True,
+    ).filter(
+        host=remote_author.host
+    ).first()
+
+    if not known_node:
+        logger.warning(f"No active approved node found for host {remote_author.host}")
+        return False
+
     author_url = remote_author.fqid.rstrip("/")
     inbox_url = f"{author_url}/inbox/"
+
 
     payload = {
         "type": "Follow",
