@@ -28,11 +28,7 @@ def deliver_entry_to_remote_followers(entry):
             continue
 
         #Find the node for this follower
-        node = Node.objects.filter(
-            host=follower.host,
-            is_active=True,
-            is_approved=True,
-        ).first()
+        node = Node.objects.filter(host=follower.host, is_active=True, is_approved=True,).first()
 
         if not node:
             logger.warning(f"No active approved node found for host {follower.host}")

@@ -154,20 +154,21 @@ class Entry(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True)
 
     # Federation-ready fields (uncomment for Part 3+)
-    # is_local = models.BooleanField(default=True, db_index=True)
-    # source_node = models.ForeignKey(
-    #     "Node",
-    #     null=True,
-    #     blank=True,
-    #     on_delete=models.SET_NULL,
-    #     related_name="received_entries",
-    #     help_text="If received from remote, which node sent it.",
-    # )
-    # origin_fqid = models.URLField(
-    #     max_length=512,
-    #     blank=True,
-    #     help_text="Original/canonical fqid if stored as a local copy.",
-    # )
+    is_local = models.BooleanField(default=True, db_index=True)
+    source_node = models.ForeignKey(
+        "Node",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="received_entries",
+        help_text="If received from remote, which node sent it.",
+    )
+    origin_fqid = models.URLField(
+        max_length=512,
+        blank=True,
+        help_text="Original/canonical fqid if stored as a local copy.",
+    )
+
     class Meta:
         """
         Putting this here in-case I forget:
@@ -222,14 +223,14 @@ class EntryLike(models.Model):
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
     # Federation-ready (uncomment for Part 3+)
-    # is_local = models.BooleanField(default=True, db_index=True)
-    # source_node = models.ForeignKey(
-    #     "Node",
-    #     null=True,
-    #     blank=True,
-    #     on_delete=models.SET_NULL,
-    #     related_name="received_entry_likes",
-    # )
+    is_local = models.BooleanField(default=True, db_index=True)
+    source_node = models.ForeignKey(
+        "Node",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="received_entry_likes",
+    )
 
     class Meta:
         """
