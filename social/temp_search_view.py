@@ -5,6 +5,7 @@ from django.contrib import messages
 from .federation import get_or_create_remote_author, send_follow_to_remote_author
 from .models import FollowRequest
 from django.conf import settings
+from django.shortcuts import redirect
 
 
 @login_required

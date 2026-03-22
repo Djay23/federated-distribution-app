@@ -85,36 +85,23 @@ def send_follow_to_remote_author(local_author, remote_author):
     """
     Send a Follow activity from a local author to a remote author's inbox.
     """
-    node = Node.objects.filter(
-        host=remote_author.host,
-        is_active=True,
-        is_approved=True,
-    ).first()
-
-    if not node:
-        logger.warning(f"No active approved node found for host {remote_author.host}")
-        return False
-
-    inbox_url = (
-        f"{node.api_base.rstrip('/')}/authors/"
-        f"{remote_author.fqid.rstrip('/').split('/')[-1]}/inbox/"
-    )
+    author_url = remote_author.fqid.rstrip("/")
+    inbox_url = f"{author_url}/inbox/"
 
     payload = {
         "type": "Follow",
-        "id": f"{local_author.fqid.rstrip('/')}/follow/{remote_author.fqid.rstrip('/').split('/')[-1]}",
+        "id": f"{local_author.fqid.rstrip('/')}/follow/{author_url.split('/')[-1]}",
         "actor": local_author.fqid,
         "object": remote_author.fqid,
     }
 
     try:
-        response = requests.post(
+        response = make_authenticated_request(
+            "POST",
             inbox_url,
             json=payload,
-            auth=(node.outbound_username, node.outbound_password),
-            timeout=10,
         )
-        return response.status_code in [200, 201]
+        return response.status_code in [200, 201, 202, 204]
     except requests.exceptions.RequestException as e:
         logger.error(f"Error sending follow to {inbox_url}: {e}")
         return False
