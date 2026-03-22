@@ -31,7 +31,7 @@ SECRET_KEY = 'django-insecure-k$!($a)@g)1fik=k&r^tda7ct3taz251nbc1c4_d%)j79p@w%5
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '.herokuapp.com']
 
 # Base URL for federated identity
 BASE_URL = 'http://localhost:8000'
