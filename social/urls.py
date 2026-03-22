@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 from . import views
 
 router = DefaultRouter()
-router.register(r"authors", views.AuthorViewSet, basename="author")
+router.register("authors", views.AuthorViewSet, basename="author")
 
 urlpatterns = [
     path("", include(router.urls)),
@@ -115,6 +115,12 @@ urlpatterns = [
     ),
     path(
         "authors/<uuid:author_id>/follow/", views.follow_author, name="follow-author"
+    ),
+
+    path(
+        "authors/<uuid:author_id>/follow-remote/",
+        views.follow_remote_author,
+        name="follow-remote-author",
     ),
     
     # Liked (posts the author has liked)
