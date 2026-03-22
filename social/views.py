@@ -21,6 +21,7 @@ import uuid
 
 from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType
 from .forms import AuthorProfileForm, EntryCreateForm
+from .federation import deliver_entry_to_remote_followers
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
     AuthorSerializer,
@@ -884,6 +885,81 @@ class LikedViewSet(viewsets.ViewSet):
             "src": serializer.data
         })
 
+class InboxView(APIView):
+    """
+    Handle remote Post, follow, like, comment from other nodes
+    """
+    def post(self, request, author_id):
+        author = get_object_or_404(Author, id=author_id)
+        data = request.data
+        activity_type = data.get("type")
+
+        if not activity_type:
+            return Response({"detail": "Activity type is required."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if activity_type == "Follow":
+            return self._handle_follow(request, author, data)
+        elif activity_type == "Post":
+            return self._handle_post(request, author, data)
+        else:
+            return Response({"detail": f"Unsupported activity type: {activity_type}"}, status=status.HTTP_400_BAD_REQUEST)
+
+    def _handle_follow(self, request, target_author, data):
+        actor_fqid = data.get("actor")
+        if not actor_fqid:
+            return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
+
+        #Get or create the remote author
+        actor = Author.objects.filter(fqid=actor_fqid).first()
+        if not actor:
+             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor = Author.objects.filter(fqid=actor_fqid).first()
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Don't create duplicate follow requests
+        existing = FollowRequest.objects.filter(actor=actor, object=target_author).first()
+        if existing:
+            return Response({"detail": "Follow request already exists."}, status=status.HTTP_400_BAD_REQUEST)
+
+        fqid = data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}"
+        FollowRequest.objects.create(
+            fqid=fqid,
+            actor=actor,
+            object=target_author,
+            status=FollowRequest.Status.PENDING,
+        )
+        return Response({"detail": "Follow request received."}, status=status.HTTP_201_CREATED)
+    def _handle_post(self, request, target_author, data):
+        # Store a remote post in the local DB so it shows in streams
+        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
+        if not actor_fqid:
+            return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
+
+        author = Author.objects.filter(fqid=actor_fqid).first()
+        if not author:
+            return Response({"detail": "Author not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        fqid = data.get("id")
+        if not fqid:
+            return Response({"detail": "Missing post id."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Don't create duplicate posts
+        if Entry.objects.filter(fqid=fqid).exists():
+            return Response({"detail": "Post already exists."}, status=status.HTTP_200_OK)
+
+        serial = fqid.rstrip("/").split("/")[-1]
+        Entry.objects.create(
+            fqid=fqid,
+            serial=serial,
+            author=author,
+            title=data.get("title", ""),
+            content=data.get("content", ""),
+            content_type=data.get("contentType", "text/plain"),
+            visibility=data.get("visibility", "PUBLIC"),
+        )
+        return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
 
 def author_profile_page(request, author_id):
     '''
@@ -1170,6 +1246,8 @@ def author_post_create_page(request, author_id):
                 entry.image = request.build_absolute_uri(hosted.file.url)
 
             entry.save()
+            #Remote followers
+            deliver_entry_to_remote_followers(entry)
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = EntryCreateForm()
@@ -1212,6 +1290,9 @@ def author_post_edit_page(request, author_id, serial):
             elif request.POST.get('remove_image') == '1':
                 updated_entry.image = ''
             updated_entry.save()
+            
+            #Remote followers delivery
+            deliver_entry_to_remote_followers(entry)
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = EntryCreateForm(instance=entry)
