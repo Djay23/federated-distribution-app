@@ -135,4 +135,11 @@ urlpatterns = [
         views.unlike_comment,
         name='unlike-comment'
     ),
+
+    #Remote inbox
+    path(
+        "authors/<uuid:author_id>/inbox/",
+        views.InboxView.as_view(),
+        name="inbox",
+    ),
 ]
