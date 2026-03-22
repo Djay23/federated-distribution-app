@@ -26,15 +26,17 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-k$!($a)@g)1fik=k&r^tda7ct3taz251nbc1c4_d%)j79p@w%5'
+SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-k$!($a)@g)1fik=k&r^tda7ct3taz251nbc1c4_d%)j79p@w%5')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'lime3-49c9ac89324c.herokuapp.com']
+# Hosts from env (comma-separated), e.g. "myapp.herokuapp.com"
+_extra_hosts = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h.strip()]
+ALLOWED_HOSTS = ['localhost', '127.0.0.1'] + _extra_hosts
 
 # Base URL for federated identity
-BASE_URL = 'http://localhost:8000'
+BASE_URL = os.environ.get('BASE_URL', 'http://localhost:8000')
 
 # Authentication settings
 LOGIN_URL = '/login/'
@@ -62,6 +64,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -153,10 +156,11 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 #added for auth stuff
-STATIC_ROOT= os.path.join(BASE_DIR, 'staticfiles')
-STATICFILES_DIR = {
+STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'public/static')
-}
+]
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 # Image hosting media configuration
 MEDIA_URL = '/media/'
@@ -170,7 +174,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 CSRF_TRUSTED_ORIGINS = [
     'http://127.0.0.1:8000',
     'http://localhost:8000',
-]
+] + [f'https://{h}' for h in _extra_hosts]
 
 MARKDOWNIFY = {
     "default": {
