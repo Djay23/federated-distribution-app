@@ -41,6 +41,29 @@ from .serializers import (
 )
 
 
+def _node_base_url(request=None):
+    """
+    Resolve canonical node base URL without trailing slash.
+
+    Preference order:
+    1) settings.BASE_URL
+    2) current request host (for environments where BASE_URL is unset)
+    """
+    configured = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+    if configured:
+        return configured
+    if request is not None:
+        return request.build_absolute_uri("/").rstrip("/")
+    raise ValueError("Cannot construct canonical URL: BASE_URL is not set and no request is available.")
+
+
+def _api_object_url(path: str, request=None) -> str:
+    """Build a full canonical API object URL for this node."""
+    base = _node_base_url(request=request)
+    normalized = path if path.startswith("/") else f"/{path}"
+    return f"{base}{normalized}"
+
+
 class StandardPagination(PageNumberPagination):
     page_size = 10
     page_size_query_param = 'size'
@@ -159,11 +182,7 @@ class EntryViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
 
         serial = uuid.uuid4().hex
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-        if base:
-            fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
-        else:
-            fqid = f"authors/{author.id}/posts/{serial}"
+        fqid = _api_object_url(f"/api/authors/{author.id}/posts/{serial}", request=request)
 
         entry = Entry.objects.create(
             author=author,
@@ -293,9 +312,8 @@ class EntryLikeViewSet(viewsets.ModelViewSet):
         if EntryLike.objects.filter(entry=entry, author=current_author).exists():
             return Response({"detail": "Already liked."}, status=status.HTTP_400_BAD_REQUEST)
         
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
         like_id = uuid.uuid4().hex
-        fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+        fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
         
         like = EntryLike.objects.create(
             fqid=fqid,
@@ -414,9 +432,8 @@ class CommentViewSet(viewsets.ModelViewSet):
         serializer = CommentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
         comment_id = uuid.uuid4().hex
-        fqid = f"{base}/api/authors/{current_author.id}/commented/{comment_id}" if base else f"authors/{current_author.id}/commented/{comment_id}"
+        fqid = _api_object_url(f"/api/authors/{current_author.id}/commented/{comment_id}", request=request)
         
         comment = Comment.objects.create(
             fqid=fqid,
@@ -537,8 +554,7 @@ class FollowRequestViewSet(viewsets.ModelViewSet):
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-        fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}" if base else f"authors/{target_author.id}/followers/{current_author.id}"
+        fqid = _api_object_url(f"/api/authors/{target_author.id}/followers/{current_author.id}", request=request)
         
         follow_request = FollowRequest.objects.create(
             fqid=fqid,
@@ -822,8 +838,7 @@ class FollowingViewSet(viewsets.ViewSet):
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-        fqid = f"{base}/api/authors/{target.id}/followers/{author.id}" if base else f"authors/{target.id}/followers/{author.id}"
+        fqid = _api_object_url(f"/api/authors/{target.id}/followers/{author.id}", request=request)
         
         follow_request = FollowRequest.objects.create(
             fqid=fqid,
@@ -1113,12 +1128,10 @@ def entry_detail_page(request, author_id, serial):
 
             content = request.POST.get("content", "").strip()
             if content:
-                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
                 comment_id = uuid.uuid4().hex
-                fqid = (
-                    f"{base}/api/authors/{current_author.id}/commented/{comment_id}"
-                    if base else
-                    f"authors/{current_author.id}/commented/{comment_id}"
+                fqid = _api_object_url(
+                    f"/api/authors/{current_author.id}/commented/{comment_id}",
+                    request=request,
                 )
 
                 Comment.objects.create(
@@ -1234,13 +1247,9 @@ def author_post_create_page(request, author_id):
         if form.is_valid():
             entry = form.save(commit=False)
             serial = uuid.uuid4().hex
-            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             entry.serial = serial
             entry.author = author
-            if base:
-                entry.fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
-            else:
-                entry.fqid = f"authors/{author.id}/posts/{serial}"
+            entry.fqid = _api_object_url(f"/api/authors/{author.id}/posts/{serial}", request=request)
 
             uploaded = form.cleaned_data.get("attach_image")
             if uploaded:
@@ -1347,8 +1356,10 @@ def follow_author(request, author_id):
         if current_author.id != target_author.id:
             exisiting = FollowRequest.objects.filter(actor=current_author, object=target_author).first()
             if not exisiting:
-                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-                fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
+                fqid = _api_object_url(
+                    f"/api/authors/{target_author.id}/followers/{current_author.id}",
+                    request=request,
+                )
                 FollowRequest.objects.create(
                     fqid=fqid,
                     actor=current_author,
@@ -1358,8 +1369,10 @@ def follow_author(request, author_id):
                 )
             elif exisiting.status == FollowRequest.Status.REJECTED:
                 exisiting.delete()
-                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-                fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
+                fqid = _api_object_url(
+                    f"/api/authors/{target_author.id}/followers/{current_author.id}",
+                    request=request,
+                )
                 FollowRequest.objects.create(
                     fqid=fqid,
                     actor=current_author,
@@ -1666,9 +1679,8 @@ def like_entry(request, author_id, serial):
         current_author = request.user.author_profile
 
         if not EntryLike.objects.filter(entry=entry, author=current_author).exists():
-            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             like_id = uuid.uuid4().hex
-            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+            fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
             EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
@@ -1699,9 +1711,8 @@ def like_comment(request, author_id, serial, comment_pk):
             raise Http404("Entry has been deleted")
         
         if not CommentLike.objects.filter(comment=comment, author=current_author).exists():
-            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             like_id = uuid.uuid4().hex
-            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+            fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
             CommentLike.objects.create(fqid=fqid, comment=comment, author=current_author)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
