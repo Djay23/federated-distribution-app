@@ -4,6 +4,11 @@ from social.models import Node
 from social.utils.network import make_authenticated_request, get_node_for_url
 
 class NetworkUtilsTestCase(TestCase):
+    '''
+    Tests for User Story: "As a node admin, I want to be able to connect 
+    to remote nodes by entering only the URL of the remote node, 
+    a username, and a password, so that I don't have to edit code. ⧟ Part 3-5 only."
+    '''
     def setUp(self):
         # Setup an active and approved Node in our test database
         self.node = Node.objects.create(
