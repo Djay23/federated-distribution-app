@@ -11,5 +11,6 @@ admin.site.register(Comment)
 @admin.register(Node)
 class NodeAdmin(admin.ModelAdmin):
     list_display = ['display_name', 'host', 'is_active', 'is_approved', 'created_at']
+    list_editable = ['is_active'] #disable and enable node interfaces
     list_filter = ['is_active', 'is_approved']
     search_fields = ['display_name', 'host']
