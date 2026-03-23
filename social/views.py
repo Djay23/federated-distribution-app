@@ -924,7 +924,7 @@ class InboxView(APIView):
         except Exception:
             return None
         
-        credentials = Node.objects.filter(username=username, password=password, is_active=True, is_approved=True).first()
+        credentials = Node.objects.filter(inbound_username=username, inbound_password=password, is_active=True, is_approved=True).first()
         
         return credentials
 
@@ -943,7 +943,7 @@ class InboxView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if not self._is_known_node(actor_fqid):
+        if not self.authenticate_remote_node(actor_fqid):
             return Response(
                 {"detail": "Unknown or unapproved node."},
                 status=status.HTTP_403_FORBIDDEN
@@ -1014,7 +1014,7 @@ class InboxView(APIView):
         )
         return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
     
-    def _is_known_node(self, fqid):
+    def authenticate_remote_node(self, fqid):
         """
         Return True if the fqid belongs to an active approved node.
         """
