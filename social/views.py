@@ -1064,6 +1064,9 @@ class InboxView(APIView):
                 # Actor is re-following after a previous accepted follow (e.g. they unfollowed
                 # but their DELETE didn't reach us, or the remote row was stale).
                 # Reset to PENDING so the local author can re-approve.
+                existing.status = FollowRequest.Status.PENDING
+                existing.created_at = timezone.now()
+                existing.save(update_fields=["status", "created_at"])
                 return Response({"detail": "Follow request received."}, status=status.HTTP_200_OK)
 
         fqid = data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}"
