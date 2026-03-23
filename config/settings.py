@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'markdownify.apps.MarkdownifyConfig',
     'social.apps.SocialConfig',
     'authentication',
+    'csp',
 ]
 
 MIDDLEWARE = [
@@ -221,7 +222,7 @@ CONTENT_SECURITY_POLICY = {
         "default-src": ["'self'"],
         "script-src": ["'self'"],
         "style-src": ["'self'"],
-        "img-src": ["'self'", "data:"],
+        "img-src": ["'self'", "data:", "https:"],
         "font-src": ["'self'"],
     },
 }
