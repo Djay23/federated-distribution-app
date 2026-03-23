@@ -29,6 +29,7 @@ from .federation import (
     get_or_create_remote_author,
     send_follow_to_remote_author,
     send_accept_to_remote_author,
+    send_unfollow_to_remote_author,
     sync_pending_outbound_follows,
     send_like_to_remote_author,
     send_comment_to_remote_author,
@@ -983,6 +984,8 @@ class InboxView(APIView):
             return self._handle_follow(request, author, data)
         elif activity_type == "Accept":
             return self._handle_accept(request, author, data)
+        elif activity_type == "Unfollow":
+            return self._handle_unfollow(request, author, data)
         elif activity_type == "Post":
             return self._handle_post(request, author, data)
         elif activity_type == "Like":
@@ -1063,6 +1066,18 @@ class InboxView(APIView):
         follow_request.status = FollowRequest.Status.ACCEPTED
         follow_request.save()
         return Response({"detail": "Follow request accepted."}, status=status.HTTP_200_OK)
+    
+    def _handle_unfollow(self, request, target_author, data):
+        actor_fqid = data.get("actor")
+        if not actor_fqid:
+            return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor = Author.objects.filter(fqid=actor_fqid).first()
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        FollowRequest.objects.filter(actor=actor, object=target_author).delete()
+        return Response({"detail": "Unfollowed."}, status=status.HTTP_200_OK)
 
     def _handle_like(self, request, target_author, data):
         """
@@ -1682,10 +1697,14 @@ def unfollow_author(request, author_id):
         current_author = request.user.author_profile
 
         if current_author.id != target_author.id:
-            FollowRequest.objects.filter(
-                actor=current_author,
-                object=target_author
-            ).delete()
+            follow_request = FollowRequest.objects.filter(actor=current_author, object=target_author).first()
+
+            if follow_request:
+                #Notify remote node before deleting
+                if not target_author.is_local:
+                    send_unfollow_to_remote_author(current_author, target_author)
+                follow_request.delete()
+
             
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 

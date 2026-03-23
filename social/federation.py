@@ -423,3 +423,32 @@ def send_follow_to_remote_author(local_author, remote_author):
         logger.error(f"Error sending follow to {inbox_url}: {e}")
         return False
     
+
+def send_unfollow_to_remote_author(actor, target):
+    """
+    Send an Unfollow/Undo Follow activity to the remote author's inbox
+    """
+    node = Node.objects.filter(
+        host=target.host,
+        is_active=True,
+        is_approved=True,
+    ).first()
+
+    if not node:
+        logger.warning(f"No active approved node found for host {target.host}")
+        return
+
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{target.fqid.rstrip('/').split('/')[-1]}/inbox/"
+
+    unfollow_data = {
+        "type": "Unfollow",
+        "actor": actor.fqid,
+        "object": target.fqid,
+    }
+
+    try:
+        response = make_authenticated_request("POST", inbox_url, json=unfollow_data)
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to deliver Unfollow to {inbox_url}: {response.status_code}")
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error delivering Unfollow to {inbox_url}: {e}")
