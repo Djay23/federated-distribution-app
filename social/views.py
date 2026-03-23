@@ -43,6 +43,8 @@ from .serializers import (
     HostedImageSerializer,
 )
 
+import logging
+logger = logging.getLogger(__name__)
 
 def _node_base_url(request=None):
     """
@@ -1073,6 +1075,10 @@ class InboxView(APIView):
             return False
 
         host = f"{parts[0]}//{parts[2]}/"
+
+        logger.warning(f"DEBUG _is_known_node fqid={fqid!r}")
+        logger.warning(f"DEBUG _is_known_node extracted host={host!r}")
+        logger.warning(f"DEBUG approved nodes={list(Node.objects.filter(is_active=True, is_approved=True).values('host', 'api_base'))}")
 
         return Node.objects.filter(
             is_active=True,
