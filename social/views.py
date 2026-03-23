@@ -1762,6 +1762,13 @@ def unfollow_author(request, author_id):
             ).first()
             if follow_request:
                 follow_request.delete()
+
+            incoming = FollowRequest.objects.filter(
+                actor=target_author,
+                object=current_author
+            ).first()
+            if incoming:
+                incoming.delete()
             
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
