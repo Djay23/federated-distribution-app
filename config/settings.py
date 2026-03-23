@@ -25,10 +25,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-k$!($a)@g)1fik=k&r^tda7ct3taz251nbc1c4_d%)j79p@w%5')
-
-# SECURITY WARNING: don't run with debug turned on in production!
+#Django secret key from .env
+SECRET_KEY = os.environ.get('SECRET_KEY', 'fallback-dev-key-only')
 DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
 # Hosts from env (comma-separated), e.g. "myapp.herokuapp.com"
@@ -60,6 +58,7 @@ INSTALLED_APPS = [
     'markdownify.apps.MarkdownifyConfig',
     'social.apps.SocialConfig',
     'authentication',
+    'csp',
 ]
 
 MIDDLEWARE = [
@@ -212,3 +211,29 @@ MARKDOWNIFY = {
         ]
     }
 }
+
+#CSP Headers for Xss 
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_BROWSER_XSS_FILTER = True
+X_FRAME_OPTIONS = 'DENY'
+
+CONTENT_SECURITY_POLICY = {
+    "DIRECTIVES": {
+        "default-src": ["'self'"],
+        "script-src": ["'self'"],
+        "style-src": ["'self'"],
+        "img-src": ["'self'", "data:", "https:"],
+        "font-src": ["'self'"],
+    },
+}
+
+#Security settings for prod
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 3600
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+
+#this is a helpful comment

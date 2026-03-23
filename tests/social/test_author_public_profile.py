@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -249,6 +251,29 @@ class AuthorPublicProfilePageTests(TestCase):
 
         self.assertContains(response, "Pending")
 
+    @patch("social.views.sync_pending_outbound_follows")
+    def test_fresh_remote_pending_follow_does_not_auto_sync(self, mock_sync):
+        """A fresh remote follow should stay pending on the immediate profile redirect."""
+        remote_author = Author.objects.create(
+            display_name="Remote Person",
+            host="https://remote-node.example/api/",
+            fqid="https://remote-node.example/api/authors/remote-1",
+            is_local=False,
+        )
+        FollowRequest.objects.create(
+            fqid=f"http://localhost:8000/api/authors/{self.bob_author.id}/follow_requests/remote-pending",
+            actor=self.bob_author,
+            object=remote_author,
+            status=FollowRequest.Status.PENDING,
+            created_at=timezone.now(),
+        )
+
+        self.client.force_login(self.bob_user)
+        response = self.client.get(self._profile_url(remote_author))
+
+        self.assertContains(response, "Pending")
+        mock_sync.assert_not_called()
+
     def test_accepted_follow_request_shows_unfollow_button(self):
         """Verify accepted follow state shows the unfollow action in the UI."""
         FollowRequest.objects.create(
@@ -262,6 +287,21 @@ class AuthorPublicProfilePageTests(TestCase):
         response = self.client.get(self._profile_url(self.alice_author))
 
         self.assertContains(response, "Unfollow")
+
+    def test_rejected_follow_request_shows_follow_button(self):
+        """Rejected follow state should behave like no active request on the profile page."""
+        FollowRequest.objects.create(
+            fqid=f"http://localhost:8000/api/authors/{self.bob_author.id}/follow_requests/rejected",
+            actor=self.bob_author,
+            object=self.alice_author,
+            status=FollowRequest.Status.REJECTED,
+        )
+
+        self.client.force_login(self.bob_user)
+        response = self.client.get(self._profile_url(self.alice_author))
+
+        self.assertContains(response, "Follow")
+        self.assertNotContains(response, "Pending")
 
     def test_default_follow_action_shows_follow_button(self):
         """Verify default state (no request yet) shows the follow action."""
