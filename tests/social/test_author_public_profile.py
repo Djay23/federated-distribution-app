@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -248,6 +250,29 @@ class AuthorPublicProfilePageTests(TestCase):
         response = self.client.get(self._profile_url(self.alice_author))
 
         self.assertContains(response, "Pending")
+
+    @patch("social.views.sync_pending_outbound_follows")
+    def test_fresh_remote_pending_follow_does_not_auto_sync(self, mock_sync):
+        """A fresh remote follow should stay pending on the immediate profile redirect."""
+        remote_author = Author.objects.create(
+            display_name="Remote Person",
+            host="https://remote-node.example/api/",
+            fqid="https://remote-node.example/api/authors/remote-1",
+            is_local=False,
+        )
+        FollowRequest.objects.create(
+            fqid=f"http://localhost:8000/api/authors/{self.bob_author.id}/follow_requests/remote-pending",
+            actor=self.bob_author,
+            object=remote_author,
+            status=FollowRequest.Status.PENDING,
+            created_at=timezone.now(),
+        )
+
+        self.client.force_login(self.bob_user)
+        response = self.client.get(self._profile_url(remote_author))
+
+        self.assertContains(response, "Pending")
+        mock_sync.assert_not_called()
 
     def test_accepted_follow_request_shows_unfollow_button(self):
         """Verify accepted follow state shows the unfollow action in the UI."""
