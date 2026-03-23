@@ -1,3 +1,4 @@
+import uuid
 import requests
 import logging
 from .models import Author, FollowRequest, Node
@@ -5,6 +6,146 @@ from .serializers import EntrySerializer
 from .utils.network import make_authenticated_request
 
 logger = logging.getLogger(__name__)
+
+def send_like_to_remote_author(local_author, entry):
+    """
+    Send a Like activity to the inbox of a remote entry's author.
+    Called when a local user likes a post that belongs to a remote author.
+    """
+    remote_author = entry.author
+    if remote_author.is_local:
+        return
+
+    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    if not node:
+        logger.warning(f"No active approved node for host {remote_author.host}")
+        return
+
+    remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
+
+    payload = {
+        "type": "Like",
+        "actor": local_author.fqid,
+        "object": entry.fqid,
+        "id": f"{local_author.fqid.rstrip('/')}/liked/{uuid.uuid4().hex}",
+    }
+
+    try:
+        response = make_authenticated_request("POST", inbox_url, json=payload)
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to send Like to {inbox_url}: {response.status_code}")
+    except Exception as e:
+        logger.error(f"Error sending Like to {inbox_url}: {e}")
+
+
+def send_comment_to_remote_author(local_author, comment, entry):
+    """
+    Send a Comment activity to the inbox of a remote entry's author.
+    Called when a local user comments on a post that belongs to a remote author.
+    """
+    remote_author = entry.author
+    if remote_author.is_local:
+        return
+
+    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    if not node:
+        logger.warning(f"No active approved node for host {remote_author.host}")
+        return
+
+    remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
+
+    payload = {
+        "type": "Comment",
+        "id": comment.fqid,
+        "actor": local_author.fqid,
+        "object": entry.fqid,
+        "comment": comment.content,
+        "contentType": comment.content_type,
+    }
+
+    try:
+        response = make_authenticated_request("POST", inbox_url, json=payload)
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to send Comment to {inbox_url}: {response.status_code}")
+    except Exception as e:
+        logger.error(f"Error sending Comment to {inbox_url}: {e}")
+
+
+def deliver_comment_to_remote_followers(comment, entry):
+    """
+    When a comment is created on a LOCAL post, deliver it to all remote followers
+    of the post author so they can see the comment.
+    """
+    author = entry.author
+    followers = FollowRequest.objects.filter(
+        object=author,
+        status=FollowRequest.Status.ACCEPTED,
+    ).select_related('actor')
+
+    payload = {
+        "type": "Comment",
+        "id": comment.fqid,
+        "actor": comment.author.fqid,
+        "object": entry.fqid,
+        "comment": comment.content,
+        "contentType": comment.content_type,
+    }
+
+    for follow_request in followers:
+        follower = follow_request.actor
+        if follower.is_local:
+            continue
+        node = Node.objects.filter(host=follower.host, is_active=True, is_approved=True).first()
+        if not node:
+            logger.warning(f"No active approved node found for host {follower.host}")
+            continue
+        follower_id = follower.fqid.rstrip("/").split("/")[-1]
+        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+        try:
+            response = make_authenticated_request("POST", inbox_url, json=payload)
+            if response.status_code not in [200, 201, 202, 204]:
+                logger.warning(f"Failed to deliver comment to {inbox_url}: {response.status_code}")
+        except Exception as e:
+            logger.error(f"Error delivering comment to {inbox_url}: {e}")
+
+
+def deliver_like_to_remote_followers(like, entry):
+    """
+    When a local post is liked, deliver the Like to all remote followers
+    of the post author so they can see the updated like count.
+    """
+    author = entry.author
+    followers = FollowRequest.objects.filter(
+        object=author,
+        status=FollowRequest.Status.ACCEPTED,
+    ).select_related('actor')
+
+    payload = {
+        "type": "Like",
+        "id": like.fqid,
+        "actor": like.author.fqid,
+        "object": entry.fqid,
+    }
+
+    for follow_request in followers:
+        follower = follow_request.actor
+        if follower.is_local:
+            continue
+        node = Node.objects.filter(host=follower.host, is_active=True, is_approved=True).first()
+        if not node:
+            logger.warning(f"No active approved node found for host {follower.host}")
+            continue
+        follower_id = follower.fqid.rstrip("/").split("/")[-1]
+        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+        try:
+            response = make_authenticated_request("POST", inbox_url, json=payload)
+            if response.status_code not in [200, 201, 202, 204]:
+                logger.warning(f"Failed to deliver like to {inbox_url}: {response.status_code}")
+        except Exception as e:
+            logger.error(f"Error delivering like to {inbox_url}: {e}")
+
 
 def deliver_entry_to_remote_followers(entry):
     """
