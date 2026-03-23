@@ -1456,32 +1456,32 @@ def follow_author(request, author_id):
         current_author = request.user.author_profile
 
         if current_author.id != target_author.id:
-            exisiting = FollowRequest.objects.filter(actor=current_author, object=target_author).first()
-            if not exisiting:
-                fqid = _api_object_url(
-                    f"/api/authors/{target_author.id}/followers/{current_author.id}",
-                    request=request,
-                )
+            existing = FollowRequest.objects.filter(actor=current_author, object=target_author).first()
+
+            if existing:
+                if existing.status == FollowRequest.Status.ACCEPTED:
+                    # Already following — nothing to do
+                    pass
+                elif existing.status == FollowRequest.Status.PENDING:
+                    # Re-send for remote authors in case delivery failed
+                    if not target_author.is_local:
+                        send_follow_to_remote_author(current_author, target_author)
+                elif existing.status == FollowRequest.Status.REJECTED:
+                    existing.delete()
+                    existing = None
+
+            if not existing:
+                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+                fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
                 FollowRequest.objects.create(
                     fqid=fqid,
                     actor=current_author,
                     object=target_author,
-                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
+                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}",
                     status=FollowRequest.Status.PENDING
                 )
-            elif exisiting.status == FollowRequest.Status.REJECTED:
-                exisiting.delete()
-                fqid = _api_object_url(
-                    f"/api/authors/{target_author.id}/followers/{current_author.id}",
-                    request=request,
-                )
-                FollowRequest.objects.create(
-                    fqid=fqid,
-                    actor=current_author,
-                    object=target_author,
-                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
-                    status=FollowRequest.Status.PENDING
-                )
+                if not target_author.is_local:
+                    send_follow_to_remote_author(current_author, target_author)
 
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
