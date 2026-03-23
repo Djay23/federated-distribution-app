@@ -44,6 +44,8 @@ from .serializers import (
     HostedImageSerializer,
 )
 
+import logging
+logger = logging.getLogger(__name__)
 
 def _node_base_url(request=None):
     """
