@@ -60,6 +60,17 @@ class CommentApiTests(TestCase):
             msg_summary="owner follows friend",
         )
 
+        # Deleted entry
+        self.deleted_entry = Entry.objects.create(
+            author=self.owner,
+            serial="deleted-post",
+            fqid=f"http://testserver/api/authors/{self.owner.id}/posts/deleted-post",
+            title="Deleted post",
+            content="This should not allow comments",
+            content_type=EntryContentType.PLAIN,
+            visibility=EntryVisibility.DELETED,
+        )
+
     def test_authenticated_author_can_comment_on_public_entry(self):
         # Friend user logs in and comments on a public post
         self.client.force_authenticate(user=self.friend_user)
@@ -228,3 +239,27 @@ class CommentApiTests(TestCase):
 
         # Should be blocked since they can't access the post
         self.assertEqual(response.status_code, 403)
+
+    def test_authenticated_author_cannot_comment_on_deleted_entry(self):
+        # Even an authenticated user should not be able to comment on a deleted entry
+        self.client.force_authenticate(user=self.friend_user)
+
+        url = f"/api/authors/{self.owner.id}/posts/{self.deleted_entry.serial}/comments/"
+        payload = {
+            "content": "This should fail",
+            "contentType": "text/plain",
+        }
+
+        response = self.client.post(url, payload, format="json")
+
+        # Deleted entries should reject new comments
+        self.assertIn(response.status_code, [403, 404])
+
+        # Confirm no comment was created
+        self.assertFalse(
+            Comment.objects.filter(
+                entry=self.deleted_entry,
+                author=self.friend,
+                content="This should fail"
+            ).exists()
+        )

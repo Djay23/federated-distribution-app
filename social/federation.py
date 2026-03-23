@@ -1,6 +1,6 @@
 import requests
 import logging
-from .models import FollowRequest, Node
+from .models import Author, FollowRequest, Node
 from .serializers import EntrySerializer
 from .utils.network import make_authenticated_request
 
@@ -47,3 +47,74 @@ def deliver_entry_to_remote_followers(entry):
                 logger.warning(f"Failed to deliver to {inbox_url}: {response.status_code}")
         except requests.exceptions.RequestException as e:
             logger.error(f"Error delivering to {inbox_url}: {e}")
+
+def get_or_create_remote_author(author_data):
+    """
+    Create a local Author row for a remote author if it does not already exist.
+    """
+    fqid = author_data.get("id")
+    if not fqid:
+        return None
+
+    existing = Author.objects.filter(fqid=fqid).first()
+    if existing:
+        return existing
+
+    parts = fqid.split("/")
+    if len(parts) >= 3:
+        host = f"{parts[0]}//{parts[2]}/"
+    else:
+        host = ""
+
+    display_name = (
+        author_data.get("displayName")
+        or author_data.get("display_name")
+        or fqid.rstrip("/").split("/")[-1]
+    )
+
+    remote_author = Author.objects.create(
+        fqid=fqid,
+        host=host,
+        display_name=display_name,
+        is_local=False,
+    )
+    return remote_author
+
+
+def send_follow_to_remote_author(local_author, remote_author):
+    """
+    Send a Follow activity from a local author to a remote author's inbox.
+    """
+    known_node = Node.objects.filter(
+        is_active=True,
+        is_approved=True,
+    ).filter(
+        host=remote_author.host
+    ).first()
+
+    if not known_node:
+        logger.warning(f"No active approved node found for host {remote_author.host}")
+        return False
+
+    author_url = remote_author.fqid.rstrip("/")
+    inbox_url = f"{author_url}/inbox/"
+
+
+    payload = {
+        "type": "Follow",
+        "id": f"{local_author.fqid.rstrip('/')}/follow/{author_url.split('/')[-1]}",
+        "actor": local_author.fqid,
+        "object": remote_author.fqid,
+    }
+
+    try:
+        response = make_authenticated_request(
+            "POST",
+            inbox_url,
+            json=payload,
+        )
+        return response.status_code in [200, 201, 202, 204]
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error sending follow to {inbox_url}: {e}")
+        return False
+    

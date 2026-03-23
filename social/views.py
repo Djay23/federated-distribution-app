@@ -4,12 +4,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
+from django.contrib import messages
 
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, JsonResponse
+from django.views.decorators.http import require_POST
 from django.urls import reverse
 from django.conf import settings
 from django.db.models import Q, Count
@@ -22,7 +24,11 @@ import base64
 
 from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType, Node
 from .forms import AuthorProfileForm, EntryCreateForm
-from .federation import deliver_entry_to_remote_followers
+from .federation import (
+    deliver_entry_to_remote_followers,
+    get_or_create_remote_author,
+    send_follow_to_remote_author,
+)
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
     AuthorSerializer,
@@ -930,6 +936,19 @@ class InboxView(APIView):
         if not activity_type:
             return Response({"detail": "Activity type is required."}, status=status.HTTP_400_BAD_REQUEST)
         
+        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
+        if not actor_fqid:
+            return Response(
+                {"detail": "Missing actor."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not self._is_known_node(actor_fqid):
+            return Response(
+                {"detail": "Unknown or unapproved node."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
         if activity_type == "Follow":
             return self._handle_follow(request, author, data)
         elif activity_type == "Post":
@@ -942,12 +961,12 @@ class InboxView(APIView):
         if not actor_fqid:
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
-        #Get or create the remote author
         actor = Author.objects.filter(fqid=actor_fqid).first()
         if not actor:
-             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
+            actor = get_or_create_remote_author({
+                "id": actor_fqid,
+            })
 
-        actor = Author.objects.filter(fqid=actor_fqid).first()
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -964,6 +983,7 @@ class InboxView(APIView):
             status=FollowRequest.Status.PENDING,
         )
         return Response({"detail": "Follow request received."}, status=status.HTTP_201_CREATED)
+    
     def _handle_post(self, request, target_author, data):
         # Store a remote post in the local DB so it shows in streams
         actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
@@ -993,6 +1013,32 @@ class InboxView(APIView):
             visibility=data.get("visibility", "PUBLIC"),
         )
         return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
+    
+    def _is_known_node(self, fqid):
+        """
+        Return True if the fqid belongs to an active approved node.
+        """
+        if not fqid:
+            return False
+
+        parts = fqid.split("/")
+        if len(parts) < 3:
+            return False
+
+        host = f"{parts[0]}//{parts[2]}/"
+
+        return Node.objects.filter(
+            is_active=True,
+            is_approved=True,
+        ).filter(
+            host=host
+        ).exists() or Node.objects.filter(
+            is_active=True,
+            is_approved=True,
+        ).filter(
+            api_base__startswith=host
+        ).exists()
+    
 
 def author_profile_page(request, author_id):
     '''
@@ -1396,6 +1442,58 @@ def follow_author(request, author_id):
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
 @login_required
+@require_POST
+def follow_remote_author(request, author_id):
+    current_author = request.user.author_profile
+
+    remote_author_id = request.POST.get("remote_author_id")
+    remote_author_display_name = request.POST.get("remote_author_display_name", "")
+
+    if not remote_author_id:
+        return JsonResponse({"detail": "remote_author_id is required."}, status=400)
+
+    remote_author = get_or_create_remote_author({
+        "id": remote_author_id,
+        "displayName": remote_author_display_name,
+    })
+
+    if not remote_author:
+        return JsonResponse({"detail": "Could not create remote author."}, status=400)
+
+    if current_author.id == remote_author.id:
+        return JsonResponse({"detail": "You cannot follow yourself."}, status=400)
+
+    existing = FollowRequest.objects.filter(
+        actor=current_author,
+        object=remote_author,
+    ).first()
+
+    if existing and existing.status != FollowRequest.Status.REJECTED:
+        return JsonResponse({"detail": "Follow request already exists."}, status=400)
+
+    if existing and existing.status == FollowRequest.Status.REJECTED:
+        existing.delete()
+
+    base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+    fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
+
+    follow_request = FollowRequest.objects.create(
+        fqid=fqid,
+        actor=current_author,
+        object=remote_author,
+        msg_summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
+        status=FollowRequest.Status.PENDING,
+    )
+
+    sent = send_follow_to_remote_author(current_author, remote_author)
+
+    if not sent:
+        follow_request.delete()
+        return JsonResponse({"detail": "Failed to send follow request to remote node."}, status=502)
+
+    return JsonResponse({"detail": "Follow request sent."}, status=201)
+
+@login_required
 def unfollow_author(request, author_id):
     if request.method == "POST":
         target_author = get_object_or_404(Author, id=author_id)
@@ -1515,10 +1613,68 @@ def author_search_page(request):
             is_local=True
         ).exclude(id=request.user.author_profile.id)
 
+    if request.method == "POST":
+        current_author = request.user.author_profile
+
+        remote_author_id = request.POST.get("remote_author_id", "").strip()
+        remote_author_display_name = request.POST.get("remote_author_display_name", "").strip()
+
+        if not remote_author_id:
+            messages.error(request, "Remote author URL is required.")
+            return redirect("author-search-page")
+
+        remote_author = get_or_create_remote_author({
+            "id": remote_author_id,
+            "displayName": remote_author_display_name,
+        })
+
+        if not remote_author:
+            messages.error(request, "Could not create remote author.")
+            return redirect("author-search-page")
+
+        if remote_author.fqid == current_author.fqid:
+            messages.error(request, "You cannot follow yourself.")
+            return redirect("author-search-page")
+
+        existing = FollowRequest.objects.filter(
+            actor=current_author,
+            object=remote_author,
+        ).first()
+
+        if existing and existing.status != FollowRequest.Status.REJECTED:
+            messages.error(request, "Follow request already exists.")
+            return redirect("author-search-page")
+
+        if existing and existing.status == FollowRequest.Status.REJECTED:
+            existing.delete()
+
+        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+        fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
+
+        follow_request = FollowRequest.objects.create(
+            fqid=fqid,
+            actor=current_author,
+            object=remote_author,
+            msg_summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
+            status=FollowRequest.Status.PENDING,
+        )
+
+        sent = send_follow_to_remote_author(current_author, remote_author)
+
+        if not sent:
+            follow_request.delete()
+            messages.error(request, "Failed to send follow request to remote node.")
+            return redirect("author-search-page")
+        
+        name = remote_author.display_name or remote_author.fqid
+        messages.success(request, f"Follow request sent to {name}")
+        return redirect("author-search-page")
+
     return render(request, "search_authors.html", {
         "query": query,
         "search_results": search_results,
     })
+
 
 @login_required
 def public_entries_page(request):
