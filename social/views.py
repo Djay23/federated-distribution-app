@@ -1134,11 +1134,20 @@ def author_profile_page(request, author_id):
 
     follow_status = None
     if request.user.is_authenticated and not is_owner:
-        #Safety check for if user's profile actually exists
         if hasattr(request.user, 'author_profile'):
             current_author = request.user.author_profile
-            follow_req = FollowRequest.objects.filter(actor=current_author, object=author).first()
 
+            # For remote authors, sync any pending follow so the button shows the correct state
+            if not author.is_local:
+                pending = FollowRequest.objects.filter(
+                    actor=current_author,
+                    object=author,
+                    status=FollowRequest.Status.PENDING,
+                ).exists()
+                if pending:
+                    sync_pending_outbound_follows(current_author)
+
+            follow_req = FollowRequest.objects.filter(actor=current_author, object=author).first()
             if follow_req:
                 follow_status = follow_req.status
 
