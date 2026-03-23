@@ -83,6 +83,62 @@ class RemoteFollowTests(TestCase):
         self.assertContains(response, "Follow request sent to Remote User")
         mock_send.assert_called_once_with(self.local_author, remote_author)
 
+    @patch("social.views.send_unfollow_to_remote_author", return_value=True)
+    def test_remote_unfollow_from_profile_notifies_remote_node(self, mock_unfollow):
+        remote_author = Author.objects.create(
+            display_name="Remote User",
+            host="http://remote.test/",
+            fqid="http://remote.test/api/authors/123",
+            is_local=False,
+        )
+        FollowRequest.objects.create(
+            fqid=f"http://127.0.0.1:8000/api/authors/{remote_author.id}/followers/{self.local_author.id}",
+            actor=self.local_author,
+            object=remote_author,
+            msg_summary="accepted",
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        response = self.client.post(
+            reverse("unfollow-author", kwargs={"author_id": remote_author.id}),
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            FollowRequest.objects.filter(actor=self.local_author, object=remote_author).exists()
+        )
+        mock_unfollow.assert_called_once_with(self.local_author, remote_author)
+
+    @patch("social.views.send_unfollow_to_remote_author", return_value=True)
+    def test_remote_unfollow_from_api_notifies_remote_node(self, mock_unfollow):
+        remote_author = Author.objects.create(
+            display_name="Remote User",
+            host="http://remote.test/",
+            fqid="http://remote.test/api/authors/1234",
+            is_local=False,
+        )
+        FollowRequest.objects.create(
+            fqid=f"http://127.0.0.1:8000/api/authors/{remote_author.id}/followers/{self.local_author.id}",
+            actor=self.local_author,
+            object=remote_author,
+            msg_summary="accepted",
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        response = self.client.delete(
+            reverse(
+                "following-detail",
+                kwargs={"author_id": self.local_author.id, "following_fqid": remote_author.fqid},
+            )
+        )
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(
+            FollowRequest.objects.filter(actor=self.local_author, object=remote_author).exists()
+        )
+        mock_unfollow.assert_called_once_with(self.local_author, remote_author)
+
     @patch("social.views.send_follow_to_remote_author", return_value=False)
     def test_remote_follow_from_ui_failure_deletes_follow_request(self, mock_send):
         response = self.client.post(

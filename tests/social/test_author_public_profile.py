@@ -263,6 +263,21 @@ class AuthorPublicProfilePageTests(TestCase):
 
         self.assertContains(response, "Unfollow")
 
+    def test_rejected_follow_request_shows_follow_button(self):
+        """Rejected follow state should behave like no active request on the profile page."""
+        FollowRequest.objects.create(
+            fqid=f"http://localhost:8000/api/authors/{self.bob_author.id}/follow_requests/rejected",
+            actor=self.bob_author,
+            object=self.alice_author,
+            status=FollowRequest.Status.REJECTED,
+        )
+
+        self.client.force_login(self.bob_user)
+        response = self.client.get(self._profile_url(self.alice_author))
+
+        self.assertContains(response, "Follow")
+        self.assertNotContains(response, "Pending")
+
     def test_default_follow_action_shows_follow_button(self):
         """Verify default state (no request yet) shows the follow action."""
         self.client.force_login(self.bob_user)
