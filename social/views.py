@@ -97,6 +97,16 @@ def _reopen_follow_request(follow_request, *, fqid=None, summary=None):
     return follow_request
 
 
+def _deactivate_follow_request(follow_request):
+    """
+    Turn an active follow back into an inactive request state.
+    This keeps the unique row so a later follow can cleanly become PENDING again.
+    """
+    follow_request.status = FollowRequest.Status.REJECTED
+    follow_request.save(update_fields=["status"])
+    return follow_request
+
+
 class StandardPagination(PageNumberPagination):
     page_size = 10
     page_size_query_param = 'size'
@@ -781,7 +791,7 @@ class FollowersViewSet(viewsets.ViewSet):
         if not follow_request:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         
-        follow_request.delete()
+        _deactivate_follow_request(follow_request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -920,7 +930,7 @@ class FollowingViewSet(viewsets.ViewSet):
         
         if not target.is_local:
             send_unfollow_to_remote_author(author, target)
-        follow_request.delete()
+        _deactivate_follow_request(follow_request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -1736,10 +1746,12 @@ def unfollow_author(request, author_id):
         if current_author.id != target_author.id:
             if not target_author.is_local:
                 send_unfollow_to_remote_author(current_author, target_author)
-            FollowRequest.objects.filter(
+            follow_request = FollowRequest.objects.filter(
                 actor=current_author,
                 object=target_author
-            ).delete()
+            ).first()
+            if follow_request:
+                _deactivate_follow_request(follow_request)
             
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
