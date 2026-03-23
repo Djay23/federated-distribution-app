@@ -947,7 +947,7 @@ class InboxView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if not self.authenticate_remote_node(request):
+        if not self.authenticate_remote_node(actor_fqid):
             return Response(
                 {"detail": "Unknown or unapproved node."},
                 status=status.HTTP_403_FORBIDDEN
