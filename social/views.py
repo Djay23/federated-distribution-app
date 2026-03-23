@@ -32,6 +32,7 @@ from .federation import (
     send_follow_to_remote_author,
     send_unfollow_to_remote_author,
     send_accept_to_remote_author,
+    send_reject_to_remote_author,
     send_unfollow_to_remote_author,
     sync_pending_outbound_follows,
     send_like_to_remote_author,
@@ -1024,6 +1025,8 @@ class InboxView(APIView):
             return self._handle_accept(request, author, data)
         elif activity_type in ("Unfollow", "Undo"):
             return self._handle_unfollow(request, author, data)
+        elif activity_type == "Reject":
+            return self._handle_reject(request, author, data)
         elif activity_type == "Post":
             return self._handle_post(request, author, data)
         elif activity_type == "Like":
@@ -1034,6 +1037,38 @@ class InboxView(APIView):
             return self._handle_delete(request, author, data)
         else:
             return Response({"detail": f"Unsupported activity type: {activity_type}"}, status=status.HTTP_400_BAD_REQUEST)
+
+    def _handle_reject(self, request, target_author, data):
+        """
+        Process a Reject activity from a remote node.
+        The remote node rejected our follow request — set local FollowRequest to REJECTED
+        so the button shows 'Follow' again and the user can re-request.
+        """
+        actor_fqid = data.get("actor")  # remote author who rejected
+        obj = data.get("object", {})
+        our_author_fqid = obj.get("actor") if isinstance(obj, dict) else None
+
+        if not actor_fqid:
+            return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
+
+        remote_author = Author.objects.filter(fqid=actor_fqid).first()
+        if not remote_author:
+            return Response({"detail": "Remote author not found."}, status=status.HTTP_200_OK)
+
+        local_author = (
+            Author.objects.filter(fqid=our_author_fqid, is_local=True).first()
+            if our_author_fqid else target_author
+        )
+        if not local_author:
+            return Response({"detail": "Local author not found."}, status=status.HTTP_200_OK)
+
+        follow_req = FollowRequest.objects.filter(
+            actor=local_author, object=remote_author,
+        ).first()
+        if follow_req:
+            _deactivate_follow_request(follow_req)  # sets to REJECTED so button shows Follow
+
+        return Response({"detail": "Follow request rejected."}, status=status.HTTP_200_OK)
 
     def _handle_follow(self, request, target_author, data):
         actor_fqid = data.get("actor")
@@ -1819,7 +1854,10 @@ def handle_follow_request(request, author_id, request_id, action):
         elif action == "reject":
             follow_request.status = FollowRequest.Status.REJECTED
             follow_request.save()
-    
+            # Notify remote actor so their button shows 'Follow' again
+            if not follow_request.actor.is_local:
+                send_reject_to_remote_author(author, follow_request.actor)
+
     return redirect(reverse("follow-requests-page", kwargs={"author_id": author_id}))
 
 @login_required

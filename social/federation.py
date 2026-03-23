@@ -424,6 +424,41 @@ def send_follow_to_remote_author(local_author, remote_author):
         return False
     
 
+def send_reject_to_remote_author(local_author, remote_follower):
+    """
+    Notify a remote follower that their follow request was rejected.
+    This lets their node reset the follow status so they can re-request.
+    """
+    node = Node.objects.filter(
+        host=remote_follower.host, is_active=True, is_approved=True,
+    ).first()
+    if not node:
+        logger.warning(f"No active approved node found for host {remote_follower.host}")
+        return False
+
+    follower_id = remote_follower.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+
+    payload = {
+        "type": "Reject",
+        "actor": local_author.fqid,
+        "object": {
+            "type": "Follow",
+            "actor": remote_follower.fqid,
+            "object": local_author.fqid,
+        },
+    }
+    try:
+        response = make_authenticated_request("POST", inbox_url, json=payload)
+        if response.status_code in [200, 201, 202, 204]:
+            return True
+        logger.warning(f"Failed to send Reject to {inbox_url}: {response.status_code}")
+        return False
+    except Exception as e:
+        logger.error(f"Error sending Reject to {inbox_url}: {e}")
+        return False
+
+
 def send_unfollow_to_remote_author(actor, target):
     """
     Send an Unfollow/Undo Follow activity to the remote author's inbox
