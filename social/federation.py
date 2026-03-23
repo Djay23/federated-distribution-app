@@ -147,6 +147,99 @@ def deliver_like_to_remote_followers(like, entry):
             logger.error(f"Error delivering like to {inbox_url}: {e}")
 
 
+def _fan_out_to_remote_followers(post_author, payload):
+    """Generic helper: POST an activity payload to all remote followers' inboxes."""
+    followers = FollowRequest.objects.filter(
+        object=post_author, status=FollowRequest.Status.ACCEPTED,
+    ).select_related('actor')
+    for fr in followers:
+        follower = fr.actor
+        if follower.is_local:
+            continue
+        node = Node.objects.filter(host=follower.host, is_active=True, is_approved=True).first()
+        if not node:
+            continue
+        follower_id = follower.fqid.rstrip("/").split("/")[-1]
+        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+        try:
+            response = make_authenticated_request("POST", inbox_url, json=payload)
+            if response.status_code not in [200, 201, 202, 204]:
+                logger.warning(f"Failed to fan-out to {inbox_url}: {response.status_code}")
+        except Exception as e:
+            logger.error(f"Error fanning-out to {inbox_url}: {e}")
+
+
+def deliver_post_delete_to_remote_followers(entry):
+    """When a local post is deleted, notify all remote followers."""
+    _fan_out_to_remote_followers(entry.author, {
+        "type": "Delete",
+        "actor": entry.author.fqid,
+        "object": entry.fqid,
+    })
+
+
+def deliver_comment_delete_to_remote_followers(comment, entry):
+    """When a comment on a local post is deleted, notify all remote followers."""
+    _fan_out_to_remote_followers(entry.author, {
+        "type": "Delete",
+        "actor": comment.author.fqid,
+        "object": comment.fqid,
+    })
+
+
+def send_comment_delete_to_remote_author(local_author, comment, entry):
+    """When a comment on a remote post is deleted, notify the post author's inbox."""
+    remote_author = entry.author
+    if remote_author.is_local:
+        return
+    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    if not node:
+        return
+    remote_id = remote_author.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox/"
+    try:
+        make_authenticated_request("POST", inbox_url, json={
+            "type": "Delete",
+            "actor": local_author.fqid,
+            "object": comment.fqid,
+        })
+    except Exception as e:
+        logger.error(f"Error sending comment delete to {inbox_url}: {e}")
+
+
+def send_comment_like_to_remote_author(local_author, comment_like, comment):
+    """Send a Like(comment) to the inbox of the remote post author."""
+    remote_author = comment.entry.author
+    if remote_author.is_local:
+        return
+    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    if not node:
+        return
+    remote_id = remote_author.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox/"
+    try:
+        response = make_authenticated_request("POST", inbox_url, json={
+            "type": "Like",
+            "id": comment_like.fqid,
+            "actor": local_author.fqid,
+            "object": comment.fqid,
+        })
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to send comment like to {inbox_url}: {response.status_code}")
+    except Exception as e:
+        logger.error(f"Error sending comment like to {inbox_url}: {e}")
+
+
+def deliver_comment_like_to_remote_followers(comment_like, comment):
+    """Fan out a comment Like to all remote followers of the local post author."""
+    _fan_out_to_remote_followers(comment.entry.author, {
+        "type": "Like",
+        "id": comment_like.fqid,
+        "actor": comment_like.author.fqid,
+        "object": comment.fqid,
+    })
+
+
 def deliver_entry_to_remote_followers(entry):
     """
     When a post is created/edited, send it to all remote followers' inboxes
