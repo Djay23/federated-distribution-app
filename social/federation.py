@@ -81,6 +81,45 @@ def get_or_create_remote_author(author_data):
     return remote_author
 
 
+def send_accept_to_remote_author(local_author, remote_follower):
+    """
+    Send an Accept activity to a remote follower's inbox after we accept their follow request.
+    Called when a local author accepts a follow request from a remote author.
+    """
+    known_node = Node.objects.filter(
+        is_active=True,
+        is_approved=True,
+        host=remote_follower.host,
+    ).first()
+
+    if not known_node:
+        logger.warning(f"No active approved node found for host {remote_follower.host}")
+        return False
+
+    follower_url = remote_follower.fqid.rstrip("/")
+    inbox_url = f"{follower_url}/inbox/"
+
+    payload = {
+        "type": "Accept",
+        "actor": local_author.fqid,
+        "object": {
+            "type": "Follow",
+            "actor": remote_follower.fqid,
+            "object": local_author.fqid,
+        },
+    }
+
+    try:
+        response = make_authenticated_request("POST", inbox_url, json=payload)
+        if response.status_code in [200, 201, 202, 204]:
+            return True
+        logger.warning(f"Failed to send Accept to {inbox_url}: {response.status_code}")
+        return False
+    except Exception as e:
+        logger.error(f"Error sending Accept to {inbox_url}: {e}")
+        return False
+
+
 def send_follow_to_remote_author(local_author, remote_author):
     """
     Send a Follow activity from a local author to a remote author's inbox.

@@ -28,6 +28,7 @@ from .federation import (
     deliver_entry_to_remote_followers,
     get_or_create_remote_author,
     send_follow_to_remote_author,
+    send_accept_to_remote_author,
 )
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
@@ -951,6 +952,8 @@ class InboxView(APIView):
         
         if activity_type == "Follow":
             return self._handle_follow(request, author, data)
+        elif activity_type == "Accept":
+            return self._handle_accept(request, author, data)
         elif activity_type == "Post":
             return self._handle_post(request, author, data)
         else:
@@ -984,6 +987,50 @@ class InboxView(APIView):
         )
         return Response({"detail": "Follow request received."}, status=status.HTTP_201_CREATED)
     
+    def _handle_accept(self, request, target_author, data):
+        """
+        Process an Accept activity from a remote node.
+        The remote node accepted our follow request — update local FollowRequest to ACCEPTED.
+        """
+        actor_fqid = data.get("actor")  # remote author who accepted
+        obj = data.get("object", {})
+
+        # object can be a dict {type, actor, object} or a plain URL string
+        if isinstance(obj, dict):
+            our_author_fqid = obj.get("actor")
+        else:
+            our_author_fqid = None
+
+        if not actor_fqid:
+            return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
+
+        remote_author = Author.objects.filter(fqid=actor_fqid).first()
+        if not remote_author:
+            return Response({"detail": "Remote author not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Resolve who sent the original follow (our local author)
+        if our_author_fqid:
+            local_author = Author.objects.filter(fqid=our_author_fqid, is_local=True).first()
+        else:
+            local_author = target_author
+
+        if not local_author:
+            return Response({"detail": "Local author not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        follow_request = FollowRequest.objects.filter(
+            actor=local_author,
+            object=remote_author,
+            status=FollowRequest.Status.PENDING,
+        ).first()
+
+        if not follow_request:
+            # Could already be accepted — treat as success
+            return Response({"detail": "Follow already accepted or not found."}, status=status.HTTP_200_OK)
+
+        follow_request.status = FollowRequest.Status.ACCEPTED
+        follow_request.save()
+        return Response({"detail": "Follow request accepted."}, status=status.HTTP_200_OK)
+
     def _handle_post(self, request, target_author, data):
         # Store a remote post in the local DB so it shows in streams
         actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
@@ -1536,9 +1583,13 @@ def handle_follow_request(request, author_id, request_id, action):
     if request.method == "POST":
         if action == "accept":
             follow_request.status = FollowRequest.Status.ACCEPTED
+            follow_request.save()
+            # Notify remote node that we accepted their follow
+            if not follow_request.actor.is_local:
+                send_accept_to_remote_author(author, follow_request.actor)
         elif action == "reject":
             follow_request.status = FollowRequest.Status.REJECTED
-        follow_request.save()
+            follow_request.save()
     
     return redirect(reverse("follow-requests-page", kwargs={"author_id": author_id}))
 
