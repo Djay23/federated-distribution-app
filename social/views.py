@@ -1022,7 +1022,7 @@ class InboxView(APIView):
             return self._handle_follow(request, author, data)
         elif activity_type == "Accept":
             return self._handle_accept(request, author, data)
-        elif activity_type == "Unfollow":
+        elif activity_type in ("Unfollow", "Undo"):
             return self._handle_unfollow(request, author, data)
         elif activity_type == "Post":
             return self._handle_post(request, author, data)
