@@ -32,6 +32,8 @@ from .federation import (
     sync_pending_outbound_follows,
     send_like_to_remote_author,
     send_comment_to_remote_author,
+    deliver_comment_to_remote_followers,
+    deliver_like_to_remote_followers,
 )
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
@@ -1321,9 +1323,13 @@ def entry_detail_page(request, author_id, serial):
                     content=content,
                     content_type=EntryContentType.PLAIN,
                 )
-                # Deliver comment to remote author's inbox
+                # Deliver comment federation
                 if not entry.author.is_local:
+                    # Commenting on a remote post — send to the post author's inbox
                     send_comment_to_remote_author(current_author, new_comment, entry)
+                else:
+                    # Commenting on a local post — fan out to remote followers of the post author
+                    deliver_comment_to_remote_followers(new_comment, entry)
 
             return redirect(
                 reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
@@ -1940,10 +1946,14 @@ def like_entry(request, author_id, serial):
         if not EntryLike.objects.filter(entry=entry, author=current_author).exists():
             like_id = uuid.uuid4().hex
             fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
-            EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
-            # Deliver like to remote author's inbox
+            new_like = EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
+            # Deliver like federation
             if not entry.author.is_local:
+                # Liking a remote post — send to the post author's inbox
                 send_like_to_remote_author(current_author, entry)
+            else:
+                # Liking a local post — fan out to remote followers of the post author
+                deliver_like_to_remote_followers(new_like, entry)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
 
