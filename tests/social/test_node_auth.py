@@ -155,6 +155,28 @@ class NodeToNodeAuthTests(TestCase):
             status=FollowRequest.Status.PENDING,
         ).exists())
 
+    def test_inbox_reopens_rejected_follow_request(self):
+        """A new follow after rejection should become pending again instead of being ignored."""
+        follow_request = FollowRequest.objects.create(
+            actor=self.remote_author,
+            object=self.alice,
+            status=FollowRequest.Status.REJECTED,
+            fqid=f"{self.remote_author.fqid}/follow/{self.alice.fqid}",
+        )
+
+        response = self.client.post(
+            self.inbox_url,
+            data=json.dumps(self._follow_payload()),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth_header("remote_user", "remote_pass"),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(FollowRequest.objects.filter(actor=self.remote_author, object=self.alice).count(), 1)
+
+        follow_request.refresh_from_db()
+        self.assertEqual(follow_request.status, FollowRequest.Status.PENDING)
+
     def test_authenticated_node_cannot_send_unsupported_activity(self):
         """Verify unsupported activity types return 400"""
         data = {
