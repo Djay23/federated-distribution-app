@@ -1176,27 +1176,27 @@ class InboxView(APIView):
         if not fqid:
             return Response({"detail": "Missing post id."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Don't create duplicate posts
-        if Entry.objects.filter(fqid=fqid).exists():
-            return Response({"detail": "Post already exists."}, status=status.HTTP_200_OK)
-
-        serial = fqid.rstrip("/").split("/")[-1]
         image_url = data.get("image", "") or ""
         content_type = data.get("contentType", "text/plain")
         # Some nodes place image URLs directly in content for image/* posts.
         if not image_url and isinstance(data.get("content"), str) and str(content_type).startswith("image/"):
             image_url = data.get("content", "")
 
-        Entry.objects.create(
-            fqid=fqid,
-            serial=serial,
-            author=author,
-            title=data.get("title", ""),
-            content=data.get("content", ""),
-            content_type=content_type,
-            image=image_url,
-            visibility=data.get("visibility", "PUBLIC"),
-        )
+        fields = {
+            "title": data.get("title", ""),
+            "content": data.get("content", ""),
+            "content_type": content_type,
+            "image": image_url,
+            "visibility": data.get("visibility", "PUBLIC"),
+        }
+
+        # this pdate existing post (handles edits, reupload, remove-image). Test if it works :(
+        if Entry.objects.filter(fqid=fqid).exists():
+            Entry.objects.filter(fqid=fqid).exclude(visibility="DELETED").update(**fields)
+            return Response({"detail": "Post updated."}, status=status.HTTP_200_OK)
+
+        serial = fqid.rstrip("/").split("/")[-1]
+        Entry.objects.create(fqid=fqid, serial=serial, author=author, **fields)
         return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
     
 
@@ -1544,9 +1544,8 @@ def author_post_edit_page(request, author_id, serial):
             elif request.POST.get('remove_image') == '1':
                 updated_entry.image = ''
             updated_entry.save()
-            
-            #Remote followers delivery
-            deliver_entry_to_remote_followers(entry)
+            # Use updated_entry (not stale entry) so the correct image URL is sent
+            deliver_entry_to_remote_followers(updated_entry)
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = EntryCreateForm(instance=entry)
