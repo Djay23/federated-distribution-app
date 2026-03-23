@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 from django.urls import reverse
 from django.conf import settings
 from django.db.models import Q, Count
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.http import Http404
 from urllib.parse import unquote
@@ -77,6 +78,21 @@ def _api_object_url(path: str, request=None) -> str:
     base = _node_base_url(request=request)
     normalized = path if path.startswith("/") else f"/{path}"
     return f"{base}{normalized}"
+
+
+def _reopen_follow_request(follow_request, *, fqid=None, summary=None):
+    """
+    Reuse a previously rejected FollowRequest as a fresh pending request.
+    This preserves the uniqueness constraint while making the request visible again.
+    """
+    follow_request.status = FollowRequest.Status.PENDING
+    follow_request.created_at = timezone.now()
+    if fqid:
+        follow_request.fqid = fqid
+    if summary is not None:
+        follow_request.msg_summary = summary
+    follow_request.save()
+    return follow_request
 
 
 class StandardPagination(PageNumberPagination):
@@ -564,8 +580,11 @@ class FollowRequestViewSet(viewsets.ModelViewSet):
             elif existing.status == FollowRequest.Status.PENDING:
                 return Response({"detail": "Follow request already pending."}, status=status.HTTP_400_BAD_REQUEST)
             elif existing.status == FollowRequest.Status.REJECTED:
-                existing.status = FollowRequest.Status.PENDING
-                existing.save()
+                _reopen_follow_request(
+                    existing,
+                    fqid=_api_object_url(f"/api/authors/{target_author.id}/followers/{current_author.id}", request=request),
+                    summary=f"{current_author.display_name} wants to follow {target_author.display_name}",
+                )
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
@@ -848,8 +867,11 @@ class FollowingViewSet(viewsets.ViewSet):
             elif existing.status == FollowRequest.Status.PENDING:
                 return Response({"detail": "Follow request already pending."}, status=status.HTTP_400_BAD_REQUEST)
             elif existing.status == FollowRequest.Status.REJECTED:
-                existing.status = FollowRequest.Status.PENDING
-                existing.save()
+                _reopen_follow_request(
+                    existing,
+                    fqid=_api_object_url(f"/api/authors/{target.id}/followers/{author.id}", request=request),
+                    summary=f"{author.display_name} wants to follow {target.display_name}",
+                )
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
@@ -1011,6 +1033,13 @@ class InboxView(APIView):
         # Don't create duplicate follow requests. Return 200 so sender doesn't treat it as failure
         existing = FollowRequest.objects.filter(actor=actor, object=target_author).first()
         if existing:
+            if existing.status == FollowRequest.Status.REJECTED:
+                _reopen_follow_request(
+                    existing,
+                    fqid=data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}",
+                    summary=data.get("summary"),
+                )
+                return Response({"detail": "Follow request received."}, status=status.HTTP_200_OK)
             return Response({"detail": "Follow request already exists."}, status=status.HTTP_200_OK)
 
         fqid = data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}"
@@ -1600,8 +1629,14 @@ def follow_author(request, author_id):
                     if not target_author.is_local:
                         send_follow_to_remote_author(current_author, target_author)
                 elif existing.status == FollowRequest.Status.REJECTED:
-                    existing.delete()
-                    existing = None
+                    base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+                    _reopen_follow_request(
+                        existing,
+                        fqid=f"{base}/api/authors/{target_author.id}/followers/{current_author.id}",
+                        summary=f"{current_author.display_name} wants to follow {target_author.display_name}",
+                    )
+                    if not target_author.is_local:
+                        send_follow_to_remote_author(current_author, target_author)
 
             if not existing:
                 base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
@@ -1653,7 +1688,16 @@ def follow_remote_author(request, author_id):
             sent = send_follow_to_remote_author(current_author, remote_author)
             return JsonResponse({"detail": "Follow re-sent." if sent else "Follow exists but could not reach remote."}, status=200)
         elif existing.status == FollowRequest.Status.REJECTED:
-            existing.delete()
+            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+            _reopen_follow_request(
+                existing,
+                fqid=f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}",
+                summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
+            )
+            sent = send_follow_to_remote_author(current_author, remote_author)
+            if not sent:
+                return JsonResponse({"detail": "Follow request saved but could not reach remote node."}, status=202)
+            return JsonResponse({"detail": "Follow request sent."}, status=201)
 
     base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
     fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
@@ -1840,7 +1884,19 @@ def author_search_page(request):
                     messages.warning(request, f"Follow request exists but could not reach remote node.")
                 return redirect("author-search-page")
             elif existing.status == FollowRequest.Status.REJECTED:
-                existing.delete()
+                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+                _reopen_follow_request(
+                    existing,
+                    fqid=f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}",
+                    summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
+                )
+                sent = send_follow_to_remote_author(current_author, remote_author)
+                if not sent:
+                    messages.warning(request, "Follow request saved but could not reach remote node. It will sync when they accept.")
+                else:
+                    name = remote_author.display_name or remote_author.fqid
+                    messages.success(request, f"Follow request sent to {name}")
+                return redirect("author-search-page")
 
         base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
         fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
