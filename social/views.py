@@ -18,8 +18,9 @@ from django.http import Http404
 from urllib.parse import unquote
 from .github_activity import import_github_activity_for_author
 import uuid
+import base64
 
-from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType
+from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType, Node
 from .forms import AuthorProfileForm, EntryCreateForm
 from .federation import deliver_entry_to_remote_followers
 from social.utils.relationships import get_followers, get_following, get_friends
@@ -904,6 +905,23 @@ class InboxView(APIView):
     """
     Handle remote Post, follow, like, comment from other nodes
     """
+    def authenticate_remote_node(self, request):
+        #This handles inbound authentication for remote nodes
+        authentication_header = request.META.get("HTTP_AUTHORIZATION", "")
+
+        if not authentication_header.startswith("Basic "):
+            return None
+        
+        try:
+            decoded = base64.b64decode(authentication_header[6:]).decode("utf-8")
+            username, password = decoded.split(":", 1)
+        except Exception:
+            return None
+        
+        credentials = Node.objects.filter(username=username, password=password, is_active=True, is_approved=True).first()
+        
+        return credentials
+
     def post(self, request, author_id):
         author = get_object_or_404(Author, id=author_id)
         data = request.data
