@@ -1181,20 +1181,13 @@ class InboxView(APIView):
             return Response({"detail": "Post already exists."}, status=status.HTTP_200_OK)
 
         serial = fqid.rstrip("/").split("/")[-1]
-        image_url = data.get("image", "") or ""
-        content_type = data.get("contentType", "text/plain")
-        # Some nodes place image URLs directly in content for image/* posts.
-        if not image_url and isinstance(data.get("content"), str) and str(content_type).startswith("image/"):
-            image_url = data.get("content", "")
-
         Entry.objects.create(
             fqid=fqid,
             serial=serial,
             author=author,
             title=data.get("title", ""),
             content=data.get("content", ""),
-            content_type=content_type,
-            image=image_url,
+            content_type=data.get("contentType", "text/plain"),
             visibility=data.get("visibility", "PUBLIC"),
         )
         return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
