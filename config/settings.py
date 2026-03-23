@@ -31,10 +31,10 @@ SECRET_KEY = 'django-insecure-k$!($a)@g)1fik=k&r^tda7ct3taz251nbc1c4_d%)j79p@w%5
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'lime3-49c9ac89324c.herokuapp.com']
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '.herokuapp.com']
 
 # Base URL for federated identity
-BASE_URL = 'http://localhost:8000'
+BASE_URL = 'https://federated-5f970f2c76e2.herokuapp.com'
 
 # Authentication settings
 LOGIN_URL = '/login/'
@@ -174,6 +174,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 CSRF_TRUSTED_ORIGINS = [
     'http://127.0.0.1:8000',
     'http://localhost:8000',
+    'https://federated-5f970f2c76e2.herokuapp.com',
 ]
 
 MARKDOWNIFY = {
