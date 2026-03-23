@@ -58,7 +58,6 @@ INSTALLED_APPS = [
     'markdownify.apps.MarkdownifyConfig',
     'social.apps.SocialConfig',
     'authentication',
-    'csp',
 ]
 
 MIDDLEWARE = [
