@@ -422,4 +422,36 @@ def send_follow_to_remote_author(local_author, remote_author):
     except requests.exceptions.RequestException as e:
         logger.error(f"Error sending follow to {inbox_url}: {e}")
         return False
+
+
+def send_unfollow_to_remote_author(local_author, remote_author):
+    """
+    Remove a local author from a remote author's followers list.
+    Called when a local user unfollows a remote author.
+    """
+    if remote_author.is_local:
+        return True
+
+    known_node = Node.objects.filter(
+        is_active=True,
+        is_approved=True,
+        host=remote_author.host,
+    ).first()
+
+    if not known_node:
+        logger.warning(f"No active approved node found for host {remote_author.host}")
+        return False
+
+    remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
+    follower_url = f"{known_node.api_base.rstrip('/')}/authors/{remote_author_id}/followers/{local_author.fqid}/"
+
+    try:
+        response = make_authenticated_request("DELETE", follower_url)
+        if response.status_code in [200, 202, 204, 404]:
+            return True
+        logger.warning(f"Failed to send unfollow to {follower_url}: {response.status_code}")
+        return False
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error sending unfollow to {follower_url}: {e}")
+        return False
     

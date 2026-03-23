@@ -29,6 +29,7 @@ from .federation import (
     deliver_entry_to_remote_followers,
     get_or_create_remote_author,
     send_follow_to_remote_author,
+    send_unfollow_to_remote_author,
     send_accept_to_remote_author,
     sync_pending_outbound_follows,
     send_like_to_remote_author,
@@ -916,6 +917,8 @@ class FollowingViewSet(viewsets.ViewSet):
         if not follow_request:
             return Response({"detail": "Not following."}, status=status.HTTP_404_NOT_FOUND)
         
+        if not target.is_local:
+            send_unfollow_to_remote_author(author, target)
         follow_request.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1289,7 +1292,10 @@ def author_profile_page(request, author_id):
                     sync_pending_outbound_follows(current_author)
 
             follow_req = FollowRequest.objects.filter(actor=current_author, object=author).first()
-            if follow_req:
+            if follow_req and follow_req.status in {
+                FollowRequest.Status.PENDING,
+                FollowRequest.Status.ACCEPTED,
+            }:
                 follow_status = follow_req.status
 
     return render(
@@ -1725,6 +1731,8 @@ def unfollow_author(request, author_id):
         current_author = request.user.author_profile
 
         if current_author.id != target_author.id:
+            if not target_author.is_local:
+                send_unfollow_to_remote_author(current_author, target_author)
             FollowRequest.objects.filter(
                 actor=current_author,
                 object=target_author
