@@ -19,7 +19,6 @@ class EntrySerializer(serializers.ModelSerializer):
             "title",
             "content",
             "contentType",
-            "image",
             "author",
             "visibility",
             "published",
@@ -31,8 +30,7 @@ class EntrySerializer(serializers.ModelSerializer):
 
 class EntryCreateSerializer(serializers.ModelSerializer):
     contentType = serializers.CharField(source="content_type", required=False)
-    image = serializers.URLField(required=False, allow_blank=True)
 
     class Meta:
         model = Entry
-        fields = ["title", "content", "contentType", "image", "visibility"]
+        fields = ["title", "content", "contentType", "visibility"]
