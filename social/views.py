@@ -4,12 +4,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
+from django.contrib import messages
 
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, JsonResponse
+from django.views.decorators.http import require_POST
 from django.urls import reverse
 from django.conf import settings
 from django.db.models import Q, Count
@@ -18,9 +20,26 @@ from django.http import Http404
 from urllib.parse import unquote
 from .github_activity import import_github_activity_for_author
 import uuid
+import base64
 
-from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType
+from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType, Node
 from .forms import AuthorProfileForm, EntryCreateForm
+from .federation import (
+    deliver_entry_to_remote_followers,
+    get_or_create_remote_author,
+    send_follow_to_remote_author,
+    send_accept_to_remote_author,
+    sync_pending_outbound_follows,
+    send_like_to_remote_author,
+    send_comment_to_remote_author,
+    deliver_comment_to_remote_followers,
+    deliver_like_to_remote_followers,
+    deliver_post_delete_to_remote_followers,
+    deliver_comment_delete_to_remote_followers,
+    send_comment_delete_to_remote_author,
+    send_comment_like_to_remote_author,
+    deliver_comment_like_to_remote_followers,
+)
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
     AuthorSerializer,
@@ -33,6 +52,31 @@ from .serializers import (
     FollowRequestSerializer,
     HostedImageSerializer,
 )
+
+import logging
+logger = logging.getLogger(__name__)
+
+def _node_base_url(request=None):
+    """
+    Resolve canonical node base URL without trailing slash.
+
+    Preference order:
+    1) settings.BASE_URL
+    2) current request host (for environments where BASE_URL is unset)
+    """
+    configured = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+    if configured:
+        return configured
+    if request is not None:
+        return request.build_absolute_uri("/").rstrip("/")
+    raise ValueError("Cannot construct canonical URL: BASE_URL is not set and no request is available.")
+
+
+def _api_object_url(path: str, request=None) -> str:
+    """Build a full canonical API object URL for this node."""
+    base = _node_base_url(request=request)
+    normalized = path if path.startswith("/") else f"/{path}"
+    return f"{base}{normalized}"
 
 
 class StandardPagination(PageNumberPagination):
@@ -153,11 +197,7 @@ class EntryViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
 
         serial = uuid.uuid4().hex
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-        if base:
-            fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
-        else:
-            fqid = f"authors/{author.id}/posts/{serial}"
+        fqid = _api_object_url(f"/api/authors/{author.id}/posts/{serial}", request=request)
 
         entry = Entry.objects.create(
             author=author,
@@ -287,9 +327,8 @@ class EntryLikeViewSet(viewsets.ModelViewSet):
         if EntryLike.objects.filter(entry=entry, author=current_author).exists():
             return Response({"detail": "Already liked."}, status=status.HTTP_400_BAD_REQUEST)
         
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
         like_id = uuid.uuid4().hex
-        fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
+        fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
         
         like = EntryLike.objects.create(
             fqid=fqid,
@@ -408,9 +447,8 @@ class CommentViewSet(viewsets.ModelViewSet):
         serializer = CommentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
         comment_id = uuid.uuid4().hex
-        fqid = f"{base}/api/authors/{current_author.id}/commented/{comment_id}" if base else f"authors/{current_author.id}/commented/{comment_id}"
+        fqid = _api_object_url(f"/api/authors/{current_author.id}/commented/{comment_id}", request=request)
         
         comment = Comment.objects.create(
             fqid=fqid,
@@ -531,8 +569,7 @@ class FollowRequestViewSet(viewsets.ModelViewSet):
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-        fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}" if base else f"authors/{target_author.id}/followers/{current_author.id}"
+        fqid = _api_object_url(f"/api/authors/{target_author.id}/followers/{current_author.id}", request=request)
         
         follow_request = FollowRequest.objects.create(
             fqid=fqid,
@@ -816,8 +853,7 @@ class FollowingViewSet(viewsets.ViewSet):
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
-        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-        fqid = f"{base}/api/authors/{target.id}/followers/{author.id}" if base else f"authors/{target.id}/followers/{author.id}"
+        fqid = _api_object_url(f"/api/authors/{target.id}/followers/{author.id}", request=request)
         
         follow_request = FollowRequest.objects.create(
             fqid=fqid,
@@ -884,6 +920,285 @@ class LikedViewSet(viewsets.ViewSet):
             "src": serializer.data
         })
 
+class InboxView(APIView):
+    """
+    Handle remote Post, follow, like, comment from other nodes
+    """
+    def authenticate_remote_node(self, request, actor_fqid=None):
+        """
+        Validates an incoming request from a remote node.
+        First tries HTTP Basic Auth credential check, then falls back to
+        host-based check using the actor's fqid. This ensures compatibility
+        with nodes that may not send credentials.
+        """
+        # Method 1: Credential-based (Basic Auth)
+        auth_header = request.META.get("HTTP_AUTHORIZATION", "")
+        if auth_header.startswith("Basic "):
+            try:
+                decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
+                username, password = decoded.split(":", 1)
+                node = Node.objects.filter(
+                    inbound_username=username,
+                    inbound_password=password,
+                    is_active=True,
+                    is_approved=True
+                ).first()
+                if node:
+                    return node
+            except Exception:
+                pass
+
+        # Method 2: Host-based fallback
+        if not actor_fqid:
+            return None
+        parts = actor_fqid.split("/")
+        if len(parts) < 3:
+            return None
+        host = f"{parts[0]}//{parts[2]}/"
+        return (
+            Node.objects.filter(host=host, is_active=True, is_approved=True).first()
+            or Node.objects.filter(api_base__startswith=host, is_active=True, is_approved=True).first()
+        )
+
+    def post(self, request, author_id):
+        author = get_object_or_404(Author, id=author_id)
+        data = request.data
+        activity_type = data.get("type")
+
+        if not activity_type:
+            return Response({"detail": "Activity type is required."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
+        if not actor_fqid:
+            return Response(
+                {"detail": "Missing actor."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not self.authenticate_remote_node(request, actor_fqid):
+            return Response(
+                {"detail": "Unknown or unapproved node."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        if activity_type == "Follow":
+            return self._handle_follow(request, author, data)
+        elif activity_type == "Accept":
+            return self._handle_accept(request, author, data)
+        elif activity_type == "Post":
+            return self._handle_post(request, author, data)
+        elif activity_type == "Like":
+            return self._handle_like(request, author, data)
+        elif activity_type == "Comment":
+            return self._handle_comment(request, author, data)
+        elif activity_type == "Delete":
+            return self._handle_delete(request, author, data)
+        else:
+            return Response({"detail": f"Unsupported activity type: {activity_type}"}, status=status.HTTP_400_BAD_REQUEST)
+
+    def _handle_follow(self, request, target_author, data):
+        actor_fqid = data.get("actor")
+        if not actor_fqid:
+            return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor = Author.objects.filter(fqid=actor_fqid).first()
+        if not actor:
+            actor = get_or_create_remote_author({
+                "id": actor_fqid,
+            })
+
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Don't create duplicate follow requests — return 200 so sender doesn't treat it as failure
+        existing = FollowRequest.objects.filter(actor=actor, object=target_author).first()
+        if existing:
+            return Response({"detail": "Follow request already exists."}, status=status.HTTP_200_OK)
+
+        fqid = data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}"
+        FollowRequest.objects.create(
+            fqid=fqid,
+            actor=actor,
+            object=target_author,
+            status=FollowRequest.Status.PENDING,
+        )
+        return Response({"detail": "Follow request received."}, status=status.HTTP_201_CREATED)
+    
+    def _handle_accept(self, request, target_author, data):
+        """
+        Process an Accept activity from a remote node.
+        The remote node accepted our follow request — update local FollowRequest to ACCEPTED.
+        """
+        actor_fqid = data.get("actor")  # remote author who accepted
+        obj = data.get("object", {})
+
+        # object can be a dict {type, actor, object} or a plain URL string
+        if isinstance(obj, dict):
+            our_author_fqid = obj.get("actor")
+        else:
+            our_author_fqid = None
+
+        if not actor_fqid:
+            return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
+
+        remote_author = Author.objects.filter(fqid=actor_fqid).first()
+        if not remote_author:
+            return Response({"detail": "Remote author not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Resolve who sent the original follow (our local author)
+        if our_author_fqid:
+            local_author = Author.objects.filter(fqid=our_author_fqid, is_local=True).first()
+        else:
+            local_author = target_author
+
+        if not local_author:
+            return Response({"detail": "Local author not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        follow_request = FollowRequest.objects.filter(
+            actor=local_author,
+            object=remote_author,
+            status=FollowRequest.Status.PENDING,
+        ).first()
+
+        if not follow_request:
+            # Could already be accepted — treat as success
+            return Response({"detail": "Follow already accepted or not found."}, status=status.HTTP_200_OK)
+
+        follow_request.status = FollowRequest.Status.ACCEPTED
+        follow_request.save()
+        return Response({"detail": "Follow request accepted."}, status=status.HTTP_200_OK)
+
+    def _handle_like(self, request, target_author, data):
+        """
+        Process a Like activity. Object can be an Entry or a Comment fqid.
+        """
+        actor_fqid = data.get("actor")
+        object_fqid = data.get("object")
+
+        if not actor_fqid or not object_fqid:
+            return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid})
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        like_fqid = data.get("id") or f"{actor_fqid}/liked/{uuid.uuid4().hex}"
+
+        # Check if it's an entry like
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if entry:
+            if EntryLike.objects.filter(entry=entry, author=actor).exists():
+                return Response({"detail": "Already liked."}, status=status.HTTP_200_OK)
+            EntryLike.objects.create(fqid=like_fqid, entry=entry, author=actor)
+            return Response({"detail": "Like received."}, status=status.HTTP_201_CREATED)
+
+        # Check if it's a comment like
+        comment = Comment.objects.filter(fqid=object_fqid).first()
+        if comment:
+            if CommentLike.objects.filter(comment=comment, author=actor).exists():
+                return Response({"detail": "Already liked."}, status=status.HTTP_200_OK)
+            CommentLike.objects.create(fqid=like_fqid, comment=comment, author=actor)
+            return Response({"detail": "Comment like received."}, status=status.HTTP_201_CREATED)
+
+        return Response({"detail": "Object not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    def _handle_delete(self, request, target_author, data):
+        """
+        Process a Delete activity. Soft-deletes the entry or comment if the actor matches.
+        """
+        actor_fqid = data.get("actor")
+        object_fqid = data.get("object")
+        if not actor_fqid or not object_fqid:
+            return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
+
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if entry:
+            if entry.author.fqid == actor_fqid:
+                entry.soft_delete()
+            return Response({"detail": "Entry deleted."}, status=status.HTTP_200_OK)
+
+        comment = Comment.objects.filter(fqid=object_fqid, is_deleted=False).first()
+        if comment:
+            if comment.author.fqid == actor_fqid:
+                comment.soft_delete()
+            return Response({"detail": "Comment deleted."}, status=status.HTTP_200_OK)
+
+        return Response({"detail": "Object not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    def _handle_comment(self, request, target_author, data):
+        """
+        Process a Comment activity from a remote node.
+        Creates a local Comment so it appears on the post.
+        """
+        actor_fqid = data.get("actor")
+        object_fqid = data.get("object")
+        comment_text = data.get("comment", "")
+        content_type = data.get("contentType", "text/plain")
+        comment_fqid = data.get("id")
+
+        if not actor_fqid or not object_fqid:
+            return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid})
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if not entry:
+            return Response({"detail": "Entry not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if comment_fqid and Comment.objects.filter(fqid=comment_fqid).exists():
+            return Response({"detail": "Comment already exists."}, status=status.HTTP_200_OK)
+
+        if not comment_fqid:
+            comment_fqid = f"{actor_fqid}/commented/{uuid.uuid4().hex}"
+
+        Comment.objects.create(
+            fqid=comment_fqid,
+            author=actor,
+            entry=entry,
+            content=comment_text,
+            content_type=content_type,
+        )
+        return Response({"detail": "Comment received."}, status=status.HTTP_201_CREATED)
+
+    def _handle_post(self, request, target_author, data):
+        # Store a remote post in the local DB so it shows in streams
+        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
+        if not actor_fqid:
+            return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
+
+        author = Author.objects.filter(fqid=actor_fqid).first()
+        if not author:
+            return Response({"detail": "Author not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        fqid = data.get("id")
+        if not fqid:
+            return Response({"detail": "Missing post id."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Don't create duplicate posts
+        if Entry.objects.filter(fqid=fqid).exists():
+            return Response({"detail": "Post already exists."}, status=status.HTTP_200_OK)
+
+        serial = fqid.rstrip("/").split("/")[-1]
+        image_url = data.get("image", "") or ""
+        content_type = data.get("contentType", "text/plain")
+        # Some nodes place image URLs directly in content for image/* posts.
+        if not image_url and isinstance(data.get("content"), str) and str(content_type).startswith("image/"):
+            image_url = data.get("content", "")
+
+        Entry.objects.create(
+            fqid=fqid,
+            serial=serial,
+            author=author,
+            title=data.get("title", ""),
+            content=data.get("content", ""),
+            content_type=content_type,
+            image=image_url,
+            visibility=data.get("visibility", "PUBLIC"),
+        )
+        return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
+    
 
 def author_profile_page(request, author_id):
     '''
@@ -935,11 +1250,20 @@ def author_profile_page(request, author_id):
 
     follow_status = None
     if request.user.is_authenticated and not is_owner:
-        #Safety check for if user's profile actually exists
         if hasattr(request.user, 'author_profile'):
             current_author = request.user.author_profile
-            follow_req = FollowRequest.objects.filter(actor=current_author, object=author).first()
 
+            # For remote authors, sync any pending follow so the button shows the correct state
+            if not author.is_local:
+                pending = FollowRequest.objects.filter(
+                    actor=current_author,
+                    object=author,
+                    status=FollowRequest.Status.PENDING,
+                ).exists()
+                if pending:
+                    sync_pending_outbound_follows(current_author)
+
+            follow_req = FollowRequest.objects.filter(actor=current_author, object=author).first()
             if follow_req:
                 follow_status = follow_req.status
 
@@ -1021,6 +1345,11 @@ def entry_detail_page(request, author_id, serial):
                 return HttpResponseForbidden("You can only delete your own comments.")
 
             comment.soft_delete()
+            # Deliver comment deletion to remote nodes
+            if not entry.author.is_local:
+                send_comment_delete_to_remote_author(current_author, comment, entry)
+            else:
+                deliver_comment_delete_to_remote_followers(comment, entry)
             return redirect(
                 reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
             )
@@ -1031,21 +1360,26 @@ def entry_detail_page(request, author_id, serial):
 
             content = request.POST.get("content", "").strip()
             if content:
-                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
                 comment_id = uuid.uuid4().hex
-                fqid = (
-                    f"{base}/api/authors/{current_author.id}/commented/{comment_id}"
-                    if base else
-                    f"authors/{current_author.id}/commented/{comment_id}"
+                fqid = _api_object_url(
+                    f"/api/authors/{current_author.id}/commented/{comment_id}",
+                    request=request,
                 )
 
-                Comment.objects.create(
+                new_comment = Comment.objects.create(
                     fqid=fqid,
                     author=current_author,
                     entry=entry,
                     content=content,
                     content_type=EntryContentType.PLAIN,
                 )
+                # Deliver comment federation
+                if not entry.author.is_local:
+                    # Commenting on a remote post — send to the post author's inbox
+                    send_comment_to_remote_author(current_author, new_comment, entry)
+                else:
+                    # Commenting on a local post — fan out to remote followers of the post author
+                    deliver_comment_to_remote_followers(new_comment, entry)
 
             return redirect(
                 reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
@@ -1152,13 +1486,9 @@ def author_post_create_page(request, author_id):
         if form.is_valid():
             entry = form.save(commit=False)
             serial = uuid.uuid4().hex
-            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             entry.serial = serial
             entry.author = author
-            if base:
-                entry.fqid = f"{base}/api/authors/{author.id}/posts/{serial}"
-            else:
-                entry.fqid = f"authors/{author.id}/posts/{serial}"
+            entry.fqid = _api_object_url(f"/api/authors/{author.id}/posts/{serial}", request=request)
 
             uploaded = form.cleaned_data.get("attach_image")
             if uploaded:
@@ -1170,6 +1500,8 @@ def author_post_create_page(request, author_id):
                 entry.image = request.build_absolute_uri(hosted.file.url)
 
             entry.save()
+            #Remote followers
+            deliver_entry_to_remote_followers(entry)
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = EntryCreateForm()
@@ -1212,6 +1544,9 @@ def author_post_edit_page(request, author_id, serial):
             elif request.POST.get('remove_image') == '1':
                 updated_entry.image = ''
             updated_entry.save()
+            
+            #Remote followers delivery
+            deliver_entry_to_remote_followers(entry)
             return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
     else:
         form = EntryCreateForm(instance=entry)
@@ -1240,7 +1575,8 @@ def author_delete_page(request, author_id, serial):
     entry = get_object_or_404(Entry, author=author, serial=serial)
 
     if request.method == "POST":
-        entry.soft_delete() #in node management deleted entries are local and are preserved in db
+        entry.soft_delete() # in node management deleted entries are local and preserved in db
+        deliver_post_delete_to_remote_followers(entry)
         return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
 
     return render(
@@ -1258,30 +1594,90 @@ def follow_author(request, author_id):
         current_author = request.user.author_profile
 
         if current_author.id != target_author.id:
-            exisiting = FollowRequest.objects.filter(actor=current_author, object=target_author).first()
-            if not exisiting:
+            existing = FollowRequest.objects.filter(actor=current_author, object=target_author).first()
+
+            if existing:
+                if existing.status == FollowRequest.Status.ACCEPTED:
+                    # Already following — nothing to do
+                    pass
+                elif existing.status == FollowRequest.Status.PENDING:
+                    # Re-send for remote authors in case delivery failed
+                    if not target_author.is_local:
+                        send_follow_to_remote_author(current_author, target_author)
+                elif existing.status == FollowRequest.Status.REJECTED:
+                    existing.delete()
+                    existing = None
+
+            if not existing:
                 base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
                 fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
                 FollowRequest.objects.create(
                     fqid=fqid,
                     actor=current_author,
                     object=target_author,
-                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
+                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}",
                     status=FollowRequest.Status.PENDING
                 )
-            elif exisiting.status == FollowRequest.Status.REJECTED:
-                exisiting.delete()
-                base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
-                fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
-                FollowRequest.objects.create(
-                    fqid=fqid,
-                    actor=current_author,
-                    object=target_author,
-                    msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}", 
-                    status=FollowRequest.Status.PENDING
-                )
+                if not target_author.is_local:
+                    send_follow_to_remote_author(current_author, target_author)
 
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
+
+@login_required
+@require_POST
+def follow_remote_author(request, author_id):
+    current_author = request.user.author_profile
+
+    remote_author_id = request.POST.get("remote_author_id")
+    remote_author_display_name = request.POST.get("remote_author_display_name", "")
+
+    if not remote_author_id:
+        return JsonResponse({"detail": "remote_author_id is required."}, status=400)
+
+    remote_author = get_or_create_remote_author({
+        "id": remote_author_id,
+        "displayName": remote_author_display_name,
+    })
+
+    if not remote_author:
+        return JsonResponse({"detail": "Could not create remote author."}, status=400)
+
+    if current_author.id == remote_author.id:
+        return JsonResponse({"detail": "You cannot follow yourself."}, status=400)
+
+    existing = FollowRequest.objects.filter(
+        actor=current_author,
+        object=remote_author,
+    ).first()
+
+    if existing:
+        if existing.status == FollowRequest.Status.ACCEPTED:
+            return JsonResponse({"detail": "Already following."}, status=200)
+        elif existing.status == FollowRequest.Status.PENDING:
+            # Re-send in case it wasn't delivered
+            sent = send_follow_to_remote_author(current_author, remote_author)
+            return JsonResponse({"detail": "Follow re-sent." if sent else "Follow exists but could not reach remote."}, status=200)
+        elif existing.status == FollowRequest.Status.REJECTED:
+            existing.delete()
+
+    base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+    fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
+
+    follow_request = FollowRequest.objects.create(
+        fqid=fqid,
+        actor=current_author,
+        object=remote_author,
+        msg_summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
+        status=FollowRequest.Status.PENDING,
+    )
+
+    sent = send_follow_to_remote_author(current_author, remote_author)
+
+    if not sent:
+        # Keep the pending follow locally — sync will reconcile later
+        return JsonResponse({"detail": "Follow request saved but could not reach remote node."}, status=202)
+
+    return JsonResponse({"detail": "Follow request sent."}, status=201)
 
 @login_required
 def unfollow_author(request, author_id):
@@ -1326,9 +1722,13 @@ def handle_follow_request(request, author_id, request_id, action):
     if request.method == "POST":
         if action == "accept":
             follow_request.status = FollowRequest.Status.ACCEPTED
+            follow_request.save()
+            # Notify remote node that we accepted their follow
+            if not follow_request.actor.is_local:
+                send_accept_to_remote_author(author, follow_request.actor)
         elif action == "reject":
             follow_request.status = FollowRequest.Status.REJECTED
-        follow_request.save()
+            follow_request.save()
     
     return redirect(reverse("follow-requests-page", kwargs={"author_id": author_id}))
 
@@ -1403,10 +1803,75 @@ def author_search_page(request):
             is_local=True
         ).exclude(id=request.user.author_profile.id)
 
+    if request.method == "POST":
+        current_author = request.user.author_profile
+
+        remote_author_id = request.POST.get("remote_author_id", "").strip()
+        remote_author_display_name = request.POST.get("remote_author_display_name", "").strip()
+
+        if not remote_author_id:
+            messages.error(request, "Remote author URL is required.")
+            return redirect("author-search-page")
+
+        remote_author = get_or_create_remote_author({
+            "id": remote_author_id,
+            "displayName": remote_author_display_name,
+        })
+
+        if not remote_author:
+            messages.error(request, "Could not create remote author.")
+            return redirect("author-search-page")
+
+        if remote_author.fqid == current_author.fqid:
+            messages.error(request, "You cannot follow yourself.")
+            return redirect("author-search-page")
+
+        existing = FollowRequest.objects.filter(
+            actor=current_author,
+            object=remote_author,
+        ).first()
+
+        if existing:
+            if existing.status == FollowRequest.Status.ACCEPTED:
+                messages.info(request, "You are already following this author.")
+                return redirect("author-search-page")
+            elif existing.status == FollowRequest.Status.PENDING:
+                # Re-send in case it wasn't delivered before
+                sent = send_follow_to_remote_author(current_author, remote_author)
+                name = remote_author.display_name or remote_author.fqid
+                if sent:
+                    messages.success(request, f"Follow request re-sent to {name}")
+                else:
+                    messages.warning(request, f"Follow request exists but could not reach remote node.")
+                return redirect("author-search-page")
+            elif existing.status == FollowRequest.Status.REJECTED:
+                existing.delete()
+
+        base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
+        fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
+
+        follow_request = FollowRequest.objects.create(
+            fqid=fqid,
+            actor=current_author,
+            object=remote_author,
+            msg_summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
+            status=FollowRequest.Status.PENDING,
+        )
+
+        sent = send_follow_to_remote_author(current_author, remote_author)
+
+        if not sent:
+            messages.warning(request, f"Follow request saved but could not reach remote node. It will sync when they accept.")
+        else:
+            name = remote_author.display_name or remote_author.fqid
+            messages.success(request, f"Follow request sent to {name}")
+        return redirect("author-search-page")
+
     return render(request, "search_authors.html", {
         "query": query,
         "search_results": search_results,
     })
+
 
 @login_required
 def public_entries_page(request):
@@ -1448,7 +1913,10 @@ def following_list_view(request):
     current_author = getattr(request.user, "author_profile", None)
     if not current_author:
         return HttpResponseForbidden("You must have an author profile.")
-        
+
+    # Auto-sync pending remote follows by polling the remote's followers endpoint
+    sync_pending_outbound_follows(current_author)
+
     authors = get_following(current_author)
     return render(request, "social/relationship_list.html", {
         "author": current_author,
@@ -1527,10 +1995,16 @@ def like_entry(request, author_id, serial):
         current_author = request.user.author_profile
 
         if not EntryLike.objects.filter(entry=entry, author=current_author).exists():
-            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             like_id = uuid.uuid4().hex
-            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
-            EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
+            fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
+            new_like = EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
+            # Deliver like federation
+            if not entry.author.is_local:
+                # Liking a remote post — send to the post author's inbox
+                send_like_to_remote_author(current_author, entry)
+            else:
+                # Liking a local post — fan out to remote followers of the post author
+                deliver_like_to_remote_followers(new_like, entry)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
 
@@ -1560,10 +2034,14 @@ def like_comment(request, author_id, serial, comment_pk):
             raise Http404("Entry has been deleted")
         
         if not CommentLike.objects.filter(comment=comment, author=current_author).exists():
-            base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
             like_id = uuid.uuid4().hex
-            fqid = f"{base}/api/authors/{current_author.id}/liked/{like_id}" if base else f"authors/{current_author.id}/liked/{like_id}"
-            CommentLike.objects.create(fqid=fqid, comment=comment, author=current_author)
+            fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
+            new_comment_like = CommentLike.objects.create(fqid=fqid, comment=comment, author=current_author)
+            # Deliver comment like federation
+            if not comment.entry.author.is_local:
+                send_comment_like_to_remote_author(current_author, new_comment_like, comment)
+            else:
+                deliver_comment_like_to_remote_followers(new_comment_like, comment)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
 

@@ -393,8 +393,8 @@ Pagination query parameters (where supported):
 | `/api/authors/{author_id}/following/{following_fqid}/` | `GET`, `PUT`, `DELETE` | Check/create/remove following relation | Self-follow, duplicate follow requests | No |
 | `/api/authors/{author_id}/follow_requests/` | `GET`, `POST` | List incoming requests or create request | Reading another user’s incoming list | No |
 | `/api/authors/{author_id}/follow_requests/{id}/` | `GET`, `DELETE` | Retrieve/delete one request | Unauthorized account actions | No |
-| `/api/authors/{author_id}/follow_requests/{id}/accept/` | `POST` | Accept pending follow request | Request not pending | No |
-| `/api/authors/{author_id}/follow_requests/{id}/reject/` | `POST` | Reject pending follow request | Request not pending | No |
+| `/api/authors/{author_id}/follow_requests/{requester_id}/accept/` | `POST` | Accept pending follow request | Request not pending | No |
+| `/api/authors/{author_id}/follow_requests/{requester_id}/reject/` | `POST` | Reject pending follow request | Request not pending | No |
 | `/api/authors/{author_id}/liked/` | `GET` | List objects liked by author | Listing likes on one specific post | Yes |
 | `/api/images/` | `POST` | Upload hosted image file | Sending JSON instead of multipart | No |
 | `/api/authors/{author_id}/posts/{entry_serial}/like/` | `POST` | UI shortcut to like (HTML flow) | Programmatic API clients needing JSON | No (redirect) |
@@ -1046,7 +1046,7 @@ curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/$
 curl -X DELETE "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/"
 ```
 
-### `POST /api/authors/{author_id}/follow_requests/{id}/accept/`
+### `POST /api/authors/{author_id}/follow_requests/{requester_id}/accept/`
 
 - **When**: recipient accepts request.
 - **How**: authenticated as recipient/owner.
@@ -1071,7 +1071,7 @@ curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${R
 curl -X POST "http://localhost:8000/api/authors/${AUTHOR_ID}/follow_requests/${REQUEST_ID}/accept/"
 ```
 
-### `POST /api/authors/{author_id}/follow_requests/{id}/reject/`
+### `POST /api/authors/{author_id}/follow_requests/{requester_id}/reject/`
 
 - **When**: recipient rejects request.
 - **How**: authenticated as recipient/owner.
@@ -1258,10 +1258,10 @@ Legend:
 | `DELETE /api/authors/{author_id}/following/{following_fqid}/` | Unfollow target | Authenticated owner | Use to remove outgoing follow edge | None | None (`204`) | No | Returns `404` if follow relation does not exist | 2 |
 | `GET /api/authors/{author_id}/follow_requests/` | List incoming pending requests | Authenticated owner | Use for approval queue | None | Array of `FollowRequest` objects | No | Only pending requests are returned | 2 |
 | `POST /api/authors/{author_id}/follow_requests/` | Send follow request to author | Authenticated local author | Use as follow-request creation endpoint | None | `FollowRequest` object | No | Self-follow and duplicate states return `400` | 2 |
-| `GET /api/authors/{author_id}/follow_requests/{id}/` | Read one follow request | UUID path `id` | Use for detail/debug | None | `FollowRequest` object | No | Request must belong to target author | 2 |
-| `DELETE /api/authors/{author_id}/follow_requests/{id}/` | Cancel/remove request | Authenticated actor or recipient | Use for cancellation | None | None (`204`) | No | Unauthorized user gets `403` | 2 |
-| `POST /api/authors/{author_id}/follow_requests/{id}/accept/` | Accept pending request | Authenticated recipient | Use for approval action | None | Detail object (`detail`) | No | Non-pending returns `400` | 2 |
-| `POST /api/authors/{author_id}/follow_requests/{id}/reject/` | Reject pending request | Authenticated recipient | Use for rejection action | None | Detail object (`detail`) | No | Non-pending returns `400` | 2 |
+| `GET /api/authors/{author_id}/follow_requests/{requester_id}/` | Read one follow request | UUID path `id` | Use for detail/debug | None | `FollowRequest` object | No | Request must belong to target author | 2 |
+| `DELETE /api/authors/{author_id}/follow_requests/{requester_id}/` | Cancel/remove request | Authenticated actor or recipient | Use for cancellation | None | None (`204`) | No | Unauthorized user gets `403` | 2 |
+| `POST /api/authors/{author_id}/follow_requests/{requester_id}/accept/` | Accept pending request | Authenticated recipient | Use for approval action | None | Detail object (`detail`) | No | Non-pending returns `400` | 2 |
+| `POST /api/authors/{author_id}/follow_requests/{requester_id}/reject/` | Reject pending request | Authenticated recipient | Use for rejection action | None | Detail object (`detail`) | No | Non-pending returns `400` | 2 |
 | `GET /api/authors/{author_id}/liked/` | List things author liked | Optional `page`,`size` | Use for activity history | None | `Likes Collection` object | Yes (`page`,`size`) | Sorted newest to oldest | 2 |
 | `POST /api/images/` | Upload hosted image | Authenticated multipart form (`image` field) | Use for local image hosting for markdown | Multipart field `image` (file) | Hosted image object (`id`,`url`,`content_type`,`created_at`) | No | Rejects non-image MIME and files >5MB | 2 |
 | `POST /api/authors/{author_id}/posts/{entry_serial}/like/` | UI shortcut like action | Authenticated POST | Use in server-rendered UI flow | None | Redirect response (no JSON contract) | No | Convenience endpoint; JSON clients should use `/likes/` | 2 |
