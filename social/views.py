@@ -791,7 +791,7 @@ class FollowersViewSet(viewsets.ViewSet):
         if not follow_request:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         
-        _deactivate_follow_request(follow_request)
+        follow_request.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -884,6 +884,8 @@ class FollowingViewSet(viewsets.ViewSet):
                     fqid=_api_object_url(f"/api/authors/{target.id}/followers/{author.id}", request=request),
                     summary=f"{author.display_name} wants to follow {target.display_name}",
                 )
+                if not target.is_local:
+                    send_follow_to_remote_author(author, target)
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
@@ -930,7 +932,7 @@ class FollowingViewSet(viewsets.ViewSet):
         
         if not target.is_local:
             send_unfollow_to_remote_author(author, target)
-        _deactivate_follow_request(follow_request)
+        follow_request.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -1044,17 +1046,28 @@ class InboxView(APIView):
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Don't create duplicate follow requests. Return 200 so sender doesn't treat it as failure
+        # Handle existing follow relationships
         existing = FollowRequest.objects.filter(actor=actor, object=target_author).first()
         if existing:
-            if existing.status == FollowRequest.Status.REJECTED:
+            if existing.status == FollowRequest.Status.PENDING:
+                # Already awaiting approval — no action needed
+                return Response({"detail": "Follow request already exists."}, status=status.HTTP_200_OK)
+            elif existing.status == FollowRequest.Status.REJECTED:
+                # Re-request after being rejected — reset to pending
                 _reopen_follow_request(
                     existing,
                     fqid=data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}",
                     summary=data.get("summary"),
                 )
                 return Response({"detail": "Follow request received."}, status=status.HTTP_200_OK)
-            return Response({"detail": "Follow request already exists."}, status=status.HTTP_200_OK)
+            elif existing.status == FollowRequest.Status.ACCEPTED:
+                # Actor is re-following after a previous accepted follow (e.g. they unfollowed
+                # but their DELETE didn't reach us, or the remote row was stale).
+                # Reset to PENDING so the local author can re-approve.
+                existing.status = FollowRequest.Status.PENDING
+                existing.created_at = timezone.now()
+                existing.save(update_fields=["status", "created_at"])
+                return Response({"detail": "Follow request received."}, status=status.HTTP_200_OK)
 
         fqid = data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}"
         FollowRequest.objects.create(

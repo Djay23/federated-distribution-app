@@ -339,3 +339,291 @@ class RemoteFollowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["detail"], "Post already exists.")
         self.assertEqual(Entry.objects.filter(fqid=entry_fqid).count(), 1)
+
+    # ── Inbox: refollow after accepted follow ────────────────────────────────
+
+    def _make_node(self):
+        return Node.objects.create(
+            host="http://remote.test",
+            api_base="http://remote.test/api/",
+            display_name="Remote Node",
+            is_active=True,
+            is_approved=True,
+        )
+
+    def _make_remote_actor(self, fqid="http://remote.test/api/authors/actor1"):
+        return Author.objects.create(
+            display_name="Remote Actor",
+            host="http://remote.test/",
+            fqid=fqid,
+            is_local=False,
+        )
+
+    def test_inbox_refollow_after_accepted_resets_to_pending(self):
+        """
+        Test 1: If a remote actor follows, is accepted (ACCEPTED), then sends
+        a Follow again (re-follow after unfollow), the inbox must reset the row
+        to PENDING instead of returning 'already exists'.
+        """
+        self._make_node()
+        remote_actor = self._make_remote_actor()
+
+        # Pre-existing ACCEPTED follow row (actor followed us and we accepted)
+        FollowRequest.objects.create(
+            fqid=f"http://remote.test/api/authors/actor1/follow/{self.local_author.fqid}",
+            actor=remote_actor,
+            object=self.local_author,
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        # Remote actor re-follows (sends Follow to our inbox)
+        payload = {
+            "type": "Follow",
+            "id": "http://remote.test/api/authors/actor1/follow/local-v2",
+            "actor": remote_actor.fqid,
+            "object": self.local_author.fqid,
+        }
+        response = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["detail"], "Follow request received.")
+
+        # Row must be reset to PENDING, not ACCEPTED
+        fr = FollowRequest.objects.get(actor=remote_actor, object=self.local_author)
+        self.assertEqual(fr.status, FollowRequest.Status.PENDING)
+
+    def test_inbox_refollow_no_duplicate_rows(self):
+        """
+        Test 2: Re-following should never create a second FollowRequest row.
+        There must remain exactly one row, now in PENDING state.
+        """
+        self._make_node()
+        remote_actor = self._make_remote_actor(fqid="http://remote.test/api/authors/actor2")
+
+        FollowRequest.objects.create(
+            fqid=f"http://remote.test/api/authors/actor2/follow/{self.local_author.fqid}",
+            actor=remote_actor,
+            object=self.local_author,
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        payload = {
+            "type": "Follow",
+            "id": "http://remote.test/api/authors/actor2/follow/local-v2",
+            "actor": remote_actor.fqid,
+            "object": self.local_author.fqid,
+        }
+        self.client.post(self.inbox_url, data=payload, content_type="application/json")
+
+        self.assertEqual(
+            FollowRequest.objects.filter(actor=remote_actor, object=self.local_author).count(), 1
+        )
+
+    def test_stale_accepted_row_not_visible_in_followers_after_refollow(self):
+        """
+        Test 3: After the re-follow resets to PENDING, the actor must no longer
+        appear in the /followers/ list (which only returns ACCEPTED follows).
+        """
+        self._make_node()
+        remote_actor = self._make_remote_actor(fqid="http://remote.test/api/authors/actor3")
+
+        FollowRequest.objects.create(
+            fqid=f"http://remote.test/api/authors/actor3/follow/{self.local_author.fqid}",
+            actor=remote_actor,
+            object=self.local_author,
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        # Re-follow via inbox
+        payload = {
+            "type": "Follow",
+            "id": "http://remote.test/api/authors/actor3/follow/local-v2",
+            "actor": remote_actor.fqid,
+            "object": self.local_author.fqid,
+        }
+        self.client.post(self.inbox_url, data=payload, content_type="application/json")
+
+        # Followers endpoint must no longer list them (row is PENDING, not ACCEPTED)
+        followers_url = reverse("followers-list", kwargs={"author_id": self.local_author.id})
+        resp = self.client.get(followers_url)
+        self.assertEqual(resp.status_code, 200)
+        follower_fqids = [f["id"] for f in resp.json().get("followers", [])]
+        self.assertNotIn(remote_actor.fqid, follower_fqids)
+
+    def test_unfollow_delete_then_refollow_via_inbox_creates_fresh_pending(self):
+        """
+        Test 4: Full flow — accepted follow, DELETE unfollow (removes row), re-follow via inbox.
+        Must create exactly one fresh PENDING request with no stale ACCEPTED row.
+        """
+        self._make_node()
+        remote_actor = self._make_remote_actor(fqid="http://remote.test/api/authors/actor4")
+
+        # Accepted follow exists
+        FollowRequest.objects.create(
+            fqid=f"http://remote.test/api/authors/actor4/follow/{self.local_author.fqid}",
+            actor=remote_actor,
+            object=self.local_author,
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        # Step 1: remote actor unfollows us via DELETE /followers/
+        followers_detail_url = reverse(
+            "followers-detail",
+            kwargs={"author_id": self.local_author.id, "follower_id": remote_actor.fqid},
+        )
+        self.client.force_login(self.local_user)
+        del_resp = self.client.delete(followers_detail_url)
+        self.assertIn(del_resp.status_code, [204, 404])
+
+        # Row must be gone
+        self.assertFalse(
+            FollowRequest.objects.filter(actor=remote_actor, object=self.local_author).exists()
+        )
+
+        # Step 2: remote re-follows via inbox
+        payload = {
+            "type": "Follow",
+            "id": "http://remote.test/api/authors/actor4/follow/local-v2",
+            "actor": remote_actor.fqid,
+            "object": self.local_author.fqid,
+        }
+        resp = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        self.assertIn(resp.status_code, [200, 201])
+
+        # Exactly one PENDING row
+        rows = FollowRequest.objects.filter(actor=remote_actor, object=self.local_author)
+        self.assertEqual(rows.count(), 1)
+        self.assertEqual(rows.first().status, FollowRequest.Status.PENDING)
+
+    # ── Unfollow / Refollow (outbound) ──────────────────────────────────────
+
+    @patch("social.views.send_unfollow_to_remote_author", return_value=True)
+    @patch("social.views.send_follow_to_remote_author", return_value=True)
+    def test_first_time_follow_does_not_send_unfollow(self, mock_follow, mock_unfollow):
+        """A brand-new follow must not trigger an unfollow call to the remote node."""
+        response = self.client.post(
+            self.search_url,
+            {
+                "remote_author_id": "http://remote.test/api/authors/newfollow",
+                "remote_author_display_name": "New Remote",
+            },
+            follow=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        mock_follow.assert_called_once()
+        mock_unfollow.assert_not_called()
+
+    @patch("social.views.send_unfollow_to_remote_author", return_value=True)
+    def test_unfollow_deletes_follow_request_row(self, mock_unfollow):
+        """Unfollowing a remote author must delete the FollowRequest row entirely."""
+        remote_author = Author.objects.create(
+            display_name="Remote Del",
+            host="http://remote.test/",
+            fqid="http://remote.test/api/authors/del1",
+            is_local=False,
+        )
+        FollowRequest.objects.create(
+            fqid=f"http://127.0.0.1:8000/api/authors/{remote_author.id}/followers/{self.local_author.id}",
+            actor=self.local_author,
+            object=remote_author,
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        self.client.post(
+            reverse("unfollow-author", kwargs={"author_id": remote_author.id}),
+            follow=True,
+        )
+
+        self.assertFalse(
+            FollowRequest.objects.filter(actor=self.local_author, object=remote_author).exists()
+        )
+
+    @patch("social.views.send_unfollow_to_remote_author", return_value=True)
+    @patch("social.views.send_follow_to_remote_author", return_value=True)
+    def test_unfollow_then_refollow_creates_one_fresh_pending_request(self, mock_follow, mock_unfollow):
+        """
+        After unfollow+refollow there must be exactly one PENDING FollowRequest,
+        and send_unfollow must only be called once (from the unfollow step, not refollow).
+        """
+        remote_author = Author.objects.create(
+            display_name="Remote Cycle",
+            host="http://remote.test/",
+            fqid="http://remote.test/api/authors/cycle1",
+            is_local=False,
+        )
+        FollowRequest.objects.create(
+            fqid=f"http://127.0.0.1:8000/api/authors/{remote_author.id}/followers/{self.local_author.id}",
+            actor=self.local_author,
+            object=remote_author,
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        # Step 1: unfollow
+        self.client.post(
+            reverse("unfollow-author", kwargs={"author_id": remote_author.id}),
+            follow=True,
+        )
+        mock_unfollow.assert_called_once_with(self.local_author, remote_author)
+        self.assertFalse(
+            FollowRequest.objects.filter(actor=self.local_author, object=remote_author).exists()
+        )
+
+        # Step 2: re-follow
+        self.client.post(
+            self.search_url,
+            {
+                "remote_author_id": remote_author.fqid,
+                "remote_author_display_name": remote_author.display_name,
+            },
+            follow=True,
+        )
+
+        # send_unfollow must NOT have been called a second time
+        self.assertEqual(mock_unfollow.call_count, 1)
+        mock_follow.assert_called_once_with(self.local_author, remote_author)
+
+        pending = FollowRequest.objects.filter(
+            actor=self.local_author,
+            object=remote_author,
+            status=FollowRequest.Status.PENDING,
+        )
+        self.assertEqual(pending.count(), 1)
+
+    @patch("social.views.send_unfollow_to_remote_author", return_value=True)
+    @patch("social.views.send_follow_to_remote_author", return_value=True)
+    def test_no_duplicate_pending_requests_after_double_refollow(self, mock_follow, mock_unfollow):
+        """Even if refollow is triggered twice, only one PENDING row must exist."""
+        remote_author = Author.objects.create(
+            display_name="Remote Dup",
+            host="http://remote.test/",
+            fqid="http://remote.test/api/authors/dup1",
+            is_local=False,
+        )
+        FollowRequest.objects.create(
+            fqid=f"http://127.0.0.1:8000/api/authors/{remote_author.id}/followers/{self.local_author.id}",
+            actor=self.local_author,
+            object=remote_author,
+            status=FollowRequest.Status.ACCEPTED,
+        )
+
+        # unfollow
+        self.client.post(reverse("unfollow-author", kwargs={"author_id": remote_author.id}), follow=True)
+
+        follow_payload = {
+            "remote_author_id": remote_author.fqid,
+            "remote_author_display_name": remote_author.display_name,
+        }
+
+        # first re-follow
+        self.client.post(self.search_url, follow_payload, follow=True)
+        # second re-follow attempt (should be a no-op / already pending)
+        self.client.post(self.search_url, follow_payload, follow=True)
+
+        self.assertEqual(
+            FollowRequest.objects.filter(actor=self.local_author, object=remote_author).count(),
+            1,
+        )
+        self.assertEqual(
+            FollowRequest.objects.get(actor=self.local_author, object=remote_author).status,
+            FollowRequest.Status.PENDING,
+        )
