@@ -422,49 +422,33 @@ def send_follow_to_remote_author(local_author, remote_author):
     except requests.exceptions.RequestException as e:
         logger.error(f"Error sending follow to {inbox_url}: {e}")
         return False
+    
 
-
-def send_unfollow_to_remote_author(local_author, remote_author):
-    if remote_author.is_local:
-        return True
-
-    known_node = Node.objects.filter(
-        is_active=True, is_approved=True, host=remote_author.host,
+def send_unfollow_to_remote_author(actor, target):
+    """
+    Send an Unfollow/Undo Follow activity to the remote author's inbox
+    """
+    node = Node.objects.filter(
+        host=target.host,
+        is_active=True,
+        is_approved=True,
     ).first()
 
-    if not known_node:
-        logger.warning(f"No active approved node found for host {remote_author.host}")
-        return False
+    if not node:
+        logger.warning(f"No active approved node found for host {target.host}")
+        return
 
-    remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
-    follower_url = f"{known_node.api_base.rstrip('/')}/authors/{remote_author_id}/followers/{local_author.fqid}/"
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{target.fqid.rstrip('/').split('/')[-1]}/inbox/"
 
-    # Path A: REST DELETE (works if remote node accepts node Basic Auth on that endpoint)
-    try:
-        response = make_authenticated_request("DELETE", follower_url)
-        if response.status_code in [200, 202, 204, 404]:
-            return True
-        logger.warning(f"DELETE {follower_url} returned {response.status_code}, trying Undo inbox fallback")
-    except requests.exceptions.RequestException as e:
-        logger.warning(f"DELETE {follower_url} failed: {e}, trying Undo inbox fallback")
-
-    # Path B: Undo{Follow} to inbox (works with node Basic Auth, ActivityPub-compatible)
-    inbox_url = f"{known_node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
-    undo_payload = {
-        "type": "Undo",
-        "actor": local_author.fqid,
-        "object": {
-            "type": "Follow",
-            "actor": local_author.fqid,
-            "object": remote_author.fqid,
-        },
+    unfollow_data = {
+        "type": "Unfollow",
+        "actor": actor.fqid,
+        "object": target.fqid,
     }
+
     try:
-        response = make_authenticated_request("POST", inbox_url, json=undo_payload)
-        if response.status_code in [200, 201, 202]:
-            return True
-        logger.warning(f"Undo inbox POST to {inbox_url} returned {response.status_code}")
-        return False
+        response = make_authenticated_request("POST", inbox_url, json=unfollow_data)
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to deliver Unfollow to {inbox_url}: {response.status_code}")
     except requests.exceptions.RequestException as e:
-        logger.error(f"Undo inbox POST to {inbox_url} failed: {e}")
-        return False 
+        logger.error(f"Error delivering Unfollow to {inbox_url}: {e}")
