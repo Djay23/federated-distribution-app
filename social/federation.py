@@ -129,8 +129,8 @@ def send_accept_to_remote_author(local_author, remote_follower):
         logger.warning(f"No active approved node found for host {remote_follower.host}")
         return False
 
-    follower_url = remote_follower.fqid.rstrip("/")
-    inbox_url = f"{follower_url}/inbox/"
+    follower_id = remote_follower.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{known_node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
 
     payload = {
         "type": "Accept",
@@ -168,13 +168,12 @@ def send_follow_to_remote_author(local_author, remote_author):
         logger.warning(f"No active approved node found for host {remote_author.host}")
         return False
 
-    author_url = remote_author.fqid.rstrip("/")
-    inbox_url = f"{author_url}/inbox/"
-
+    remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{known_node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
 
     payload = {
         "type": "Follow",
-        "id": f"{local_author.fqid.rstrip('/')}/follow/{author_url.split('/')[-1]}",
+        "id": f"{local_author.fqid.rstrip('/')}/follow/{remote_author_id}",
         "actor": local_author.fqid,
         "object": remote_author.fqid,
     }

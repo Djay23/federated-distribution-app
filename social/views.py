@@ -915,22 +915,41 @@ class InboxView(APIView):
     """
     Handle remote Post, follow, like, comment from other nodes
     """
-    def authenticate_remote_node(self, request):
-        #This handles inbound authentication for remote nodes
-        authentication_header = request.META.get("HTTP_AUTHORIZATION", "")
+    def authenticate_remote_node(self, request, actor_fqid=None):
+        """
+        Validates an incoming request from a remote node.
+        First tries HTTP Basic Auth credential check, then falls back to
+        host-based check using the actor's fqid. This ensures compatibility
+        with nodes that may not send credentials.
+        """
+        # Method 1: Credential-based (Basic Auth)
+        auth_header = request.META.get("HTTP_AUTHORIZATION", "")
+        if auth_header.startswith("Basic "):
+            try:
+                decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
+                username, password = decoded.split(":", 1)
+                node = Node.objects.filter(
+                    inbound_username=username,
+                    inbound_password=password,
+                    is_active=True,
+                    is_approved=True
+                ).first()
+                if node:
+                    return node
+            except Exception:
+                pass
 
-        if not authentication_header.startswith("Basic "):
+        # Method 2: Host-based fallback
+        if not actor_fqid:
             return None
-        
-        try:
-            decoded = base64.b64decode(authentication_header[6:]).decode("utf-8")
-            username, password = decoded.split(":", 1)
-        except Exception:
+        parts = actor_fqid.split("/")
+        if len(parts) < 3:
             return None
-        
-        credentials = Node.objects.filter(inbound_username=username, inbound_password=password, is_active=True, is_approved=True).first()
-        
-        return credentials
+        host = f"{parts[0]}//{parts[2]}/"
+        return (
+            Node.objects.filter(host=host, is_active=True, is_approved=True).first()
+            or Node.objects.filter(api_base__startswith=host, is_active=True, is_approved=True).first()
+        )
 
     def post(self, request, author_id):
         author = get_object_or_404(Author, id=author_id)
@@ -947,7 +966,7 @@ class InboxView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if not self.authenticate_remote_node(actor_fqid):
+        if not self.authenticate_remote_node(request, actor_fqid):
             return Response(
                 {"detail": "Unknown or unapproved node."},
                 status=status.HTTP_403_FORBIDDEN
@@ -976,10 +995,10 @@ class InboxView(APIView):
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Don't create duplicate follow requests
+        # Don't create duplicate follow requests — return 200 so sender doesn't treat it as failure
         existing = FollowRequest.objects.filter(actor=actor, object=target_author).first()
         if existing:
-            return Response({"detail": "Follow request already exists."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Follow request already exists."}, status=status.HTTP_200_OK)
 
         fqid = data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}"
         FollowRequest.objects.create(
@@ -1063,35 +1082,6 @@ class InboxView(APIView):
             visibility=data.get("visibility", "PUBLIC"),
         )
         return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
-    
-    def authenticate_remote_node(self, fqid):
-        """
-        Return True if the fqid belongs to an active approved node.
-        """
-        if not fqid:
-            return False
-
-        parts = fqid.split("/")
-        if len(parts) < 3:
-            return False
-
-        host = f"{parts[0]}//{parts[2]}/"
-
-        logger.warning(f"DEBUG _is_known_node fqid={fqid!r}")
-        logger.warning(f"DEBUG _is_known_node extracted host={host!r}")
-        logger.warning(f"DEBUG approved nodes={list(Node.objects.filter(is_active=True, is_approved=True).values('host', 'api_base'))}")
-
-        return Node.objects.filter(
-            is_active=True,
-            is_approved=True,
-        ).filter(
-            host=host
-        ).exists() or Node.objects.filter(
-            is_active=True,
-            is_approved=True,
-        ).filter(
-            api_base__startswith=host
-        ).exists()
     
 
 def author_profile_page(request, author_id):
@@ -1542,8 +1532,8 @@ def follow_remote_author(request, author_id):
     sent = send_follow_to_remote_author(current_author, remote_author)
 
     if not sent:
-        follow_request.delete()
-        return JsonResponse({"detail": "Failed to send follow request to remote node."}, status=502)
+        # Keep the pending follow locally — sync will reconcile later
+        return JsonResponse({"detail": "Follow request saved but could not reach remote node."}, status=202)
 
     return JsonResponse({"detail": "Follow request sent."}, status=201)
 
@@ -1720,12 +1710,12 @@ def author_search_page(request):
         sent = send_follow_to_remote_author(current_author, remote_author)
 
         if not sent:
-            follow_request.delete()
-            messages.error(request, "Failed to send follow request to remote node.")
-            return redirect("author-search-page")
-        
-        name = remote_author.display_name or remote_author.fqid
-        messages.success(request, f"Follow request sent to {name}")
+            # Keep the local pending follow even if delivery failed —
+            # the sync on the Following page will reconcile it later.
+            messages.warning(request, f"Follow request saved but could not reach remote node. It will sync when they accept.")
+        else:
+            name = remote_author.display_name or remote_author.fqid
+            messages.success(request, f"Follow request sent to {name}")
         return redirect("author-search-page")
 
     return render(request, "search_authors.html", {
