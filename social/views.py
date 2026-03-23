@@ -29,6 +29,7 @@ from .federation import (
     get_or_create_remote_author,
     send_follow_to_remote_author,
     send_accept_to_remote_author,
+    sync_pending_outbound_follows,
 )
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
@@ -927,7 +928,7 @@ class InboxView(APIView):
         except Exception:
             return None
         
-        credentials = Node.objects.filter(username=username, password=password, is_active=True, is_approved=True).first()
+        credentials = Node.objects.filter(inbound_username=username, inbound_password=password, is_active=True, is_approved=True).first()
         
         return credentials
 
@@ -946,7 +947,7 @@ class InboxView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if not self._is_known_node(actor_fqid):
+        if not self.authenticate_remote_node(request):
             return Response(
                 {"detail": "Unknown or unapproved node."},
                 status=status.HTTP_403_FORBIDDEN
@@ -1063,7 +1064,7 @@ class InboxView(APIView):
         )
         return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
     
-    def _is_known_node(self, fqid):
+    def authenticate_remote_node(self, fqid):
         """
         Return True if the fqid belongs to an active approved node.
         """
@@ -1773,7 +1774,10 @@ def following_list_view(request):
     current_author = getattr(request.user, "author_profile", None)
     if not current_author:
         return HttpResponseForbidden("You must have an author profile.")
-        
+
+    # Auto-sync pending remote follows by polling the remote's followers endpoint
+    sync_pending_outbound_follows(current_author)
+
     authors = get_following(current_author)
     return render(request, "social/relationship_list.html", {
         "author": current_author,

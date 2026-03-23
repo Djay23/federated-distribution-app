@@ -81,6 +81,39 @@ def get_or_create_remote_author(author_data):
     return remote_author
 
 
+def sync_pending_outbound_follows(local_author):
+    """
+    For each PENDING outbound follow to a remote author, poll the remote's
+    followers endpoint to see if the follow was accepted. Updates local DB if so.
+    Handles nodes that don't send back Accept activities.
+    """
+    pending_follows = FollowRequest.objects.filter(
+        actor=local_author,
+        status=FollowRequest.Status.PENDING,
+    ).select_related('object')
+
+    for follow_req in pending_follows:
+        remote_author = follow_req.object
+        if remote_author.is_local:
+            continue
+
+        node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+        if not node:
+            continue
+
+        remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
+        check_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/followers/{local_author.fqid}/"
+
+        try:
+            resp = make_authenticated_request("GET", check_url, timeout=5)
+            if resp.status_code == 200:
+                follow_req.status = FollowRequest.Status.ACCEPTED
+                follow_req.save()
+                logger.info(f"Synced: {local_author} confirmed as follower of {remote_author}")
+        except Exception as e:
+            logger.debug(f"Could not check follow status for {remote_author.fqid}: {e}")
+
+
 def send_accept_to_remote_author(local_author, remote_follower):
     """
     Send an Accept activity to a remote follower's inbox after we accept their follow request.
