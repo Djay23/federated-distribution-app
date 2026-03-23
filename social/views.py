@@ -1751,7 +1751,7 @@ def unfollow_author(request, author_id):
                 object=target_author
             ).first()
             if follow_request:
-                _deactivate_follow_request(follow_request)
+                follow_request.delete()
             
     return redirect(reverse("public-author-profile-page", kwargs={"author_id": author_id}))
 
