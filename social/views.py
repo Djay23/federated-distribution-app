@@ -1512,11 +1512,15 @@ def follow_remote_author(request, author_id):
         object=remote_author,
     ).first()
 
-    if existing and existing.status != FollowRequest.Status.REJECTED:
-        return JsonResponse({"detail": "Follow request already exists."}, status=400)
-
-    if existing and existing.status == FollowRequest.Status.REJECTED:
-        existing.delete()
+    if existing:
+        if existing.status == FollowRequest.Status.ACCEPTED:
+            return JsonResponse({"detail": "Already following."}, status=200)
+        elif existing.status == FollowRequest.Status.PENDING:
+            # Re-send in case it wasn't delivered
+            sent = send_follow_to_remote_author(current_author, remote_author)
+            return JsonResponse({"detail": "Follow re-sent." if sent else "Follow exists but could not reach remote."}, status=200)
+        elif existing.status == FollowRequest.Status.REJECTED:
+            existing.delete()
 
     base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
     fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
@@ -1689,12 +1693,21 @@ def author_search_page(request):
             object=remote_author,
         ).first()
 
-        if existing and existing.status != FollowRequest.Status.REJECTED:
-            messages.error(request, "Follow request already exists.")
-            return redirect("author-search-page")
-
-        if existing and existing.status == FollowRequest.Status.REJECTED:
-            existing.delete()
+        if existing:
+            if existing.status == FollowRequest.Status.ACCEPTED:
+                messages.info(request, "You are already following this author.")
+                return redirect("author-search-page")
+            elif existing.status == FollowRequest.Status.PENDING:
+                # Re-send in case it wasn't delivered before
+                sent = send_follow_to_remote_author(current_author, remote_author)
+                name = remote_author.display_name or remote_author.fqid
+                if sent:
+                    messages.success(request, f"Follow request re-sent to {name}")
+                else:
+                    messages.warning(request, f"Follow request exists but could not reach remote node.")
+                return redirect("author-search-page")
+            elif existing.status == FollowRequest.Status.REJECTED:
+                existing.delete()
 
         base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
         fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
@@ -1710,8 +1723,6 @@ def author_search_page(request):
         sent = send_follow_to_remote_author(current_author, remote_author)
 
         if not sent:
-            # Keep the local pending follow even if delivery failed —
-            # the sync on the Following page will reconcile it later.
             messages.warning(request, f"Follow request saved but could not reach remote node. It will sync when they accept.")
         else:
             name = remote_author.display_name or remote_author.fqid
