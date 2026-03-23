@@ -20,6 +20,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.http import Http404
 from urllib.parse import unquote
 from .github_activity import import_github_activity_for_author
+from datetime import timedelta
 import uuid
 import base64
 
@@ -1281,14 +1282,16 @@ def author_profile_page(request, author_id):
         if hasattr(request.user, 'author_profile'):
             current_author = request.user.author_profile
 
-            # For remote authors, sync any pending follow so the button shows the correct state
+            # For remote authors, avoid syncing a brand-new follow immediately.
+            # This prevents a fresh re-follow from jumping straight back to ACCEPTED
+            # before the remote node has processed the unfollow/refollow sequence.
             if not author.is_local:
                 pending = FollowRequest.objects.filter(
                     actor=current_author,
                     object=author,
                     status=FollowRequest.Status.PENDING,
-                ).exists()
-                if pending:
+                ).first()
+                if pending and pending.created_at <= timezone.now() - timedelta(seconds=30):
                     sync_pending_outbound_follows(current_author)
 
             follow_req = FollowRequest.objects.filter(actor=current_author, object=author).first()
