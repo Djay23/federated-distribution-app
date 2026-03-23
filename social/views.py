@@ -931,7 +931,6 @@ class InboxView(APIView):
         host-based check using the actor's fqid. This ensures compatibility
         with nodes that may not send credentials.
         """
-        # Method 1: Credential-based (Basic Auth)
         auth_header = request.META.get("HTTP_AUTHORIZATION", "")
         if auth_header.startswith("Basic "):
             try:
@@ -948,7 +947,6 @@ class InboxView(APIView):
             except Exception:
                 pass
 
-        # Method 2: Host-based fallback
         if not actor_fqid:
             return None
         parts = actor_fqid.split("/")
@@ -1010,7 +1008,7 @@ class InboxView(APIView):
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Don't create duplicate follow requests — return 200 so sender doesn't treat it as failure
+        # Don't create duplicate follow requests. Return 200 so sender doesn't treat it as failure
         existing = FollowRequest.objects.filter(actor=actor, object=target_author).first()
         if existing:
             return Response({"detail": "Follow request already exists."}, status=status.HTTP_200_OK)
@@ -1029,10 +1027,9 @@ class InboxView(APIView):
         Process an Accept activity from a remote node.
         The remote node accepted our follow request — update local FollowRequest to ACCEPTED.
         """
-        actor_fqid = data.get("actor")  # remote author who accepted
+        actor_fqid = data.get("actor") 
         obj = data.get("object", {})
 
-        # object can be a dict {type, actor, object} or a plain URL string
         if isinstance(obj, dict):
             our_author_fqid = obj.get("actor")
         else:
@@ -1045,7 +1042,7 @@ class InboxView(APIView):
         if not remote_author:
             return Response({"detail": "Remote author not found."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Resolve who sent the original follow (our local author)
+        # Resolve who sent the original follow 
         if our_author_fqid:
             local_author = Author.objects.filter(fqid=our_author_fqid, is_local=True).first()
         else:
@@ -1061,7 +1058,6 @@ class InboxView(APIView):
         ).first()
 
         if not follow_request:
-            # Could already be accepted — treat as success
             return Response({"detail": "Follow already accepted or not found."}, status=status.HTTP_200_OK)
 
         follow_request.status = FollowRequest.Status.ACCEPTED
@@ -1237,7 +1233,7 @@ def author_profile_page(request, author_id):
         )
     else:
         if is_friend:
-            # friends see public + friends-only
+            # friends see public & friends-only
             entries = author.entries.filter(
                 Q(visibility=EntryVisibility.PUBLIC) |
                 Q(visibility=EntryVisibility.FRIENDS_ONLY)
