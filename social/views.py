@@ -30,6 +30,8 @@ from .federation import (
     send_follow_to_remote_author,
     send_accept_to_remote_author,
     sync_pending_outbound_follows,
+    send_like_to_remote_author,
+    send_comment_to_remote_author,
 )
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
@@ -978,6 +980,10 @@ class InboxView(APIView):
             return self._handle_accept(request, author, data)
         elif activity_type == "Post":
             return self._handle_post(request, author, data)
+        elif activity_type == "Like":
+            return self._handle_like(request, author, data)
+        elif activity_type == "Comment":
+            return self._handle_comment(request, author, data)
         else:
             return Response({"detail": f"Unsupported activity type: {activity_type}"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1052,6 +1058,69 @@ class InboxView(APIView):
         follow_request.status = FollowRequest.Status.ACCEPTED
         follow_request.save()
         return Response({"detail": "Follow request accepted."}, status=status.HTTP_200_OK)
+
+    def _handle_like(self, request, target_author, data):
+        """
+        Process a Like activity from a remote node.
+        Creates a local EntryLike so the like count is visible.
+        """
+        actor_fqid = data.get("actor")
+        object_fqid = data.get("object")
+
+        if not actor_fqid or not object_fqid:
+            return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid})
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if not entry:
+            return Response({"detail": "Entry not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if EntryLike.objects.filter(entry=entry, author=actor).exists():
+            return Response({"detail": "Already liked."}, status=status.HTTP_200_OK)
+
+        like_fqid = data.get("id") or f"{actor_fqid}/liked/{uuid.uuid4().hex}"
+        EntryLike.objects.create(fqid=like_fqid, entry=entry, author=actor)
+        return Response({"detail": "Like received."}, status=status.HTTP_201_CREATED)
+
+    def _handle_comment(self, request, target_author, data):
+        """
+        Process a Comment activity from a remote node.
+        Creates a local Comment so it appears on the post.
+        """
+        actor_fqid = data.get("actor")
+        object_fqid = data.get("object")
+        comment_text = data.get("comment", "")
+        content_type = data.get("contentType", "text/plain")
+        comment_fqid = data.get("id")
+
+        if not actor_fqid or not object_fqid:
+            return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
+
+        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid})
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if not entry:
+            return Response({"detail": "Entry not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if comment_fqid and Comment.objects.filter(fqid=comment_fqid).exists():
+            return Response({"detail": "Comment already exists."}, status=status.HTTP_200_OK)
+
+        if not comment_fqid:
+            comment_fqid = f"{actor_fqid}/commented/{uuid.uuid4().hex}"
+
+        Comment.objects.create(
+            fqid=comment_fqid,
+            author=actor,
+            entry=entry,
+            content=comment_text,
+            content_type=content_type,
+        )
+        return Response({"detail": "Comment received."}, status=status.HTTP_201_CREATED)
 
     def _handle_post(self, request, target_author, data):
         # Store a remote post in the local DB so it shows in streams
@@ -1245,13 +1314,16 @@ def entry_detail_page(request, author_id, serial):
                     request=request,
                 )
 
-                Comment.objects.create(
+                new_comment = Comment.objects.create(
                     fqid=fqid,
                     author=current_author,
                     entry=entry,
                     content=content,
                     content_type=EntryContentType.PLAIN,
                 )
+                # Deliver comment to remote author's inbox
+                if not entry.author.is_local:
+                    send_comment_to_remote_author(current_author, new_comment, entry)
 
             return redirect(
                 reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
@@ -1869,6 +1941,9 @@ def like_entry(request, author_id, serial):
             like_id = uuid.uuid4().hex
             fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
             EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
+            # Deliver like to remote author's inbox
+            if not entry.author.is_local:
+                send_like_to_remote_author(current_author, entry)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
 
