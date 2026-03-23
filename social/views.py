@@ -884,6 +884,11 @@ class FollowingViewSet(viewsets.ViewSet):
                     fqid=_api_object_url(f"/api/authors/{target.id}/followers/{author.id}", request=request),
                     summary=f"{author.display_name} wants to follow {target.display_name}",
                 )
+                if not target.is_local:
+                    # Send unfollow first so the remote resets its state,
+                    # then send Follow so they see a fresh pending request.
+                    send_unfollow_to_remote_author(author, target)
+                    send_follow_to_remote_author(author, target)
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
@@ -1655,6 +1660,9 @@ def follow_author(request, author_id):
                         summary=f"{current_author.display_name} wants to follow {target_author.display_name}",
                     )
                     if not target_author.is_local:
+                        # Send unfollow first so the remote resets its state,
+                        # then send Follow so they see a fresh pending request.
+                        send_unfollow_to_remote_author(current_author, target_author)
                         send_follow_to_remote_author(current_author, target_author)
 
             if not existing:
@@ -1713,6 +1721,9 @@ def follow_remote_author(request, author_id):
                 fqid=f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}",
                 summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
             )
+            # Send unfollow first so the remote resets its state,
+            # then send Follow so they see a fresh pending request.
+            send_unfollow_to_remote_author(current_author, remote_author)
             sent = send_follow_to_remote_author(current_author, remote_author)
             if not sent:
                 return JsonResponse({"detail": "Follow request saved but could not reach remote node."}, status=202)
@@ -1913,6 +1924,9 @@ def author_search_page(request):
                     fqid=f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}",
                     summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
                 )
+                # Send unfollow first so the remote resets its state,
+                # then send Follow so they see a fresh pending request.
+                send_unfollow_to_remote_author(current_author, remote_author)
                 sent = send_follow_to_remote_author(current_author, remote_author)
                 if not sent:
                     messages.warning(request, "Follow request saved but could not reach remote node. It will sync when they accept.")
