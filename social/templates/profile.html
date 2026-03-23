@@ -68,32 +68,17 @@
 
             <!-- Follow actions for non-owners -->
             {% if not is_owner and request.user.is_authenticated %}
-            {% if author.is_local %}
             <form method="post" action="{% url 'follow-author' author.id %}" style="margin-top: 15px;">
                 {% csrf_token %}
                 {% if follow_request == "ACCEPTED" %}
-                <button type="submit" class="logout-btn" formaction="{% url 'unfollow-author' author.id %}">Unfollow</button>
+                <button type="submit" class="logout-btn"
+                    formaction="{% url 'unfollow-author' author.id %}">Unfollow</button>
                 {% elif follow_request == "PENDING" %}
                 <button class="logout-btn" style="background: #999; cursor: not-allowed;" disabled>Pending</button>
                 {% else %}
                 <button type="submit" class="accent-btn">Follow</button>
                 {% endif %}
             </form>
-            {% else %}
-            <form method="post" action="{% url 'follow-remote-author' request.user.author_profile.id %}" style="margin-top: 15px;">
-                {% csrf_token %}
-                <input type="hidden" name="remote_author_id" value="{{ author.fqid }}">
-                <input type="hidden" name="remote_author_display_name" value="{{ author.display_name }}">
-                <input type="hidden" name="next" value="{{ request.path }}">
-                {% if follow_request == "ACCEPTED" %}
-                <button type="submit" class="logout-btn" formaction="{% url 'unfollow-author' author.id %}">Unfollow</button>
-                {% elif follow_request == "PENDING" %}
-                <button class="logout-btn" style="background: #999; cursor: not-allowed;" disabled>Pending</button>
-                {% else %}
-                <button type="submit" class="accent-btn">Follow</button>
-                {% endif %}
-            </form>
-            {% endif %}
             {% endif %}
 
             {% if is_owner %}

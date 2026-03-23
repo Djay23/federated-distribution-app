@@ -1489,18 +1489,12 @@ def follow_author(request, author_id):
 @require_POST
 def follow_remote_author(request, author_id):
     current_author = request.user.author_profile
-    next_url = request.POST.get("next", "")
-
-    def _respond(detail, http_status):
-        if next_url:
-            return redirect(next_url)
-        return JsonResponse({"detail": detail}, status=http_status)
 
     remote_author_id = request.POST.get("remote_author_id")
     remote_author_display_name = request.POST.get("remote_author_display_name", "")
 
     if not remote_author_id:
-        return _respond("remote_author_id is required.", 400)
+        return JsonResponse({"detail": "remote_author_id is required."}, status=400)
 
     remote_author = get_or_create_remote_author({
         "id": remote_author_id,
@@ -1508,10 +1502,10 @@ def follow_remote_author(request, author_id):
     })
 
     if not remote_author:
-        return _respond("Could not create remote author.", 400)
+        return JsonResponse({"detail": "Could not create remote author."}, status=400)
 
     if current_author.id == remote_author.id:
-        return _respond("You cannot follow yourself.", 400)
+        return JsonResponse({"detail": "You cannot follow yourself."}, status=400)
 
     existing = FollowRequest.objects.filter(
         actor=current_author,
@@ -1520,17 +1514,18 @@ def follow_remote_author(request, author_id):
 
     if existing:
         if existing.status == FollowRequest.Status.ACCEPTED:
-            return _respond("Already following.", 200)
+            return JsonResponse({"detail": "Already following."}, status=200)
         elif existing.status == FollowRequest.Status.PENDING:
-            send_follow_to_remote_author(current_author, remote_author)
-            return _respond("Follow re-sent.", 200)
+            # Re-send in case it wasn't delivered
+            sent = send_follow_to_remote_author(current_author, remote_author)
+            return JsonResponse({"detail": "Follow re-sent." if sent else "Follow exists but could not reach remote."}, status=200)
         elif existing.status == FollowRequest.Status.REJECTED:
             existing.delete()
 
     base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
     fqid = f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}"
 
-    FollowRequest.objects.create(
+    follow_request = FollowRequest.objects.create(
         fqid=fqid,
         actor=current_author,
         object=remote_author,
@@ -1538,8 +1533,13 @@ def follow_remote_author(request, author_id):
         status=FollowRequest.Status.PENDING,
     )
 
-    send_follow_to_remote_author(current_author, remote_author)
-    return _respond("Follow request sent.", 201)
+    sent = send_follow_to_remote_author(current_author, remote_author)
+
+    if not sent:
+        # Keep the pending follow locally — sync will reconcile later
+        return JsonResponse({"detail": "Follow request saved but could not reach remote node."}, status=202)
+
+    return JsonResponse({"detail": "Follow request sent."}, status=201)
 
 @login_required
 def unfollow_author(request, author_id):
