@@ -4,7 +4,7 @@ from rest_framework import status
 
 from social.models import Author, Entry, EntryContentType, EntryVisibility, FollowRequest
 
-'''
+
 class EntryViewSetAPITests(APITestCase):
     def setUp(self):
         self.owner_user = User.objects.create_user(username="owner", password="pass123")
@@ -588,4 +588,3 @@ class LikedViewSetAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["type"], "likes")
         self.assertEqual(response.data["count"], 1)
-'''

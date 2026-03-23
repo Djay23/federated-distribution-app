@@ -153,7 +153,7 @@ class FollowersFollowingFriendsTests(APITestCase):
 
         # Verify DB is updated (FollowRequest is deleted)
         self.assertEqual(FollowRequest.objects.count(), 0)
-'''
+
     def test_follow_relationship_endpoints_enforce_auth(self):
         """Verify endpoints restrict access to unauthenticated users."""
         self.client.logout()
@@ -176,4 +176,3 @@ class FollowersFollowingFriendsTests(APITestCase):
 
         # DB remains unchanged
         self.assertEqual(FollowRequest.objects.count(), 1)
-'''
