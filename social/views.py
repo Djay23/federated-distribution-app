@@ -34,6 +34,11 @@ from .federation import (
     send_comment_to_remote_author,
     deliver_comment_to_remote_followers,
     deliver_like_to_remote_followers,
+    deliver_post_delete_to_remote_followers,
+    deliver_comment_delete_to_remote_followers,
+    send_comment_delete_to_remote_author,
+    send_comment_like_to_remote_author,
+    deliver_comment_like_to_remote_followers,
 )
 from social.utils.relationships import get_followers, get_following, get_friends
 from .serializers import (
@@ -984,6 +989,8 @@ class InboxView(APIView):
             return self._handle_like(request, author, data)
         elif activity_type == "Comment":
             return self._handle_comment(request, author, data)
+        elif activity_type == "Delete":
+            return self._handle_delete(request, author, data)
         else:
             return Response({"detail": f"Unsupported activity type: {activity_type}"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1059,8 +1066,7 @@ class InboxView(APIView):
 
     def _handle_like(self, request, target_author, data):
         """
-        Process a Like activity from a remote node.
-        Creates a local EntryLike so the like count is visible.
+        Process a Like activity. Object can be an Entry or a Comment fqid.
         """
         actor_fqid = data.get("actor")
         object_fqid = data.get("object")
@@ -1072,16 +1078,48 @@ class InboxView(APIView):
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
-        entry = Entry.objects.filter(fqid=object_fqid).first()
-        if not entry:
-            return Response({"detail": "Entry not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        if EntryLike.objects.filter(entry=entry, author=actor).exists():
-            return Response({"detail": "Already liked."}, status=status.HTTP_200_OK)
-
         like_fqid = data.get("id") or f"{actor_fqid}/liked/{uuid.uuid4().hex}"
-        EntryLike.objects.create(fqid=like_fqid, entry=entry, author=actor)
-        return Response({"detail": "Like received."}, status=status.HTTP_201_CREATED)
+
+        # Check if it's an entry like
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if entry:
+            if EntryLike.objects.filter(entry=entry, author=actor).exists():
+                return Response({"detail": "Already liked."}, status=status.HTTP_200_OK)
+            EntryLike.objects.create(fqid=like_fqid, entry=entry, author=actor)
+            return Response({"detail": "Like received."}, status=status.HTTP_201_CREATED)
+
+        # Check if it's a comment like
+        comment = Comment.objects.filter(fqid=object_fqid).first()
+        if comment:
+            if CommentLike.objects.filter(comment=comment, author=actor).exists():
+                return Response({"detail": "Already liked."}, status=status.HTTP_200_OK)
+            CommentLike.objects.create(fqid=like_fqid, comment=comment, author=actor)
+            return Response({"detail": "Comment like received."}, status=status.HTTP_201_CREATED)
+
+        return Response({"detail": "Object not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    def _handle_delete(self, request, target_author, data):
+        """
+        Process a Delete activity. Soft-deletes the entry or comment if the actor matches.
+        """
+        actor_fqid = data.get("actor")
+        object_fqid = data.get("object")
+        if not actor_fqid or not object_fqid:
+            return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
+
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if entry:
+            if entry.author.fqid == actor_fqid:
+                entry.soft_delete()
+            return Response({"detail": "Entry deleted."}, status=status.HTTP_200_OK)
+
+        comment = Comment.objects.filter(fqid=object_fqid, is_deleted=False).first()
+        if comment:
+            if comment.author.fqid == actor_fqid:
+                comment.soft_delete()
+            return Response({"detail": "Comment deleted."}, status=status.HTTP_200_OK)
+
+        return Response({"detail": "Object not found."}, status=status.HTTP_404_NOT_FOUND)
 
     def _handle_comment(self, request, target_author, data):
         """
@@ -1296,6 +1334,11 @@ def entry_detail_page(request, author_id, serial):
                 return HttpResponseForbidden("You can only delete your own comments.")
 
             comment.soft_delete()
+            # Deliver comment deletion to remote nodes
+            if not entry.author.is_local:
+                send_comment_delete_to_remote_author(current_author, comment, entry)
+            else:
+                deliver_comment_delete_to_remote_followers(comment, entry)
             return redirect(
                 reverse("entry-detail-page", kwargs={"author_id": author.id, "serial": entry.serial})
             )
@@ -1521,7 +1564,8 @@ def author_delete_page(request, author_id, serial):
     entry = get_object_or_404(Entry, author=author, serial=serial)
 
     if request.method == "POST":
-        entry.soft_delete() #in node management deleted entries are local and are preserved in db
+        entry.soft_delete() # in node management deleted entries are local and preserved in db
+        deliver_post_delete_to_remote_followers(entry)
         return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
 
     return render(
@@ -1981,7 +2025,12 @@ def like_comment(request, author_id, serial, comment_pk):
         if not CommentLike.objects.filter(comment=comment, author=current_author).exists():
             like_id = uuid.uuid4().hex
             fqid = _api_object_url(f"/api/authors/{current_author.id}/liked/{like_id}", request=request)
-            CommentLike.objects.create(fqid=fqid, comment=comment, author=current_author)
+            new_comment_like = CommentLike.objects.create(fqid=fqid, comment=comment, author=current_author)
+            # Deliver comment like federation
+            if not comment.entry.author.is_local:
+                send_comment_like_to_remote_author(current_author, new_comment_like, comment)
+            else:
+                deliver_comment_like_to_remote_followers(new_comment_like, comment)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
 
