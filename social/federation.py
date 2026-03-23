@@ -2,6 +2,7 @@ import requests
 import logging
 from .models import FollowRequest, Node
 from .serializers import EntrySerializer
+from .utils.network import make_authenticated_request
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +38,12 @@ def deliver_entry_to_remote_followers(entry):
         inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower.fqid.rstrip('/').split('/')[-1]}/inbox/"
 
         try:
-            response = requests.post(
+            response = make_authenticated_request(
+                "POST",
                 inbox_url,
-                json=entry_data,
-                auth=(node.outbound_username, node.outbound_password),
-                timeout=10,
+                json=entry_data
             )
-            if response.status_code not in [200, 201]:
+            if response.status_code not in [200, 201, 202, 204]:
                 logger.warning(f"Failed to deliver to {inbox_url}: {response.status_code}")
         except requests.exceptions.RequestException as e:
             logger.error(f"Error delivering to {inbox_url}: {e}")
