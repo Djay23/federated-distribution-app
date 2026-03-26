@@ -17,7 +17,7 @@ def home_page(request):
     feed_entries = []
 
     if current_author:
-        # ACCEPTED follows for friends-only and stream logic... We need to refactor ts
+        # Authors that follow each other back (mutual friends)
         following_ids = list(FollowRequest.objects.filter(
             actor=current_author,
             status=FollowRequest.Status.ACCEPTED
@@ -27,17 +27,11 @@ def home_page(request):
             object=current_author,
             status=FollowRequest.Status.ACCEPTED
         ).values_list('actor_id', flat=True))
-        # Include PENDING follows for UNLISTED: a post is only in our DB if the
-        # remote already accepted us as a follower and delivered it, even if our
-        # local follow record hasn't synced to ACCEPTED yet
-        unlisted_author_ids = list(FollowRequest.objects.filter(
-            actor=current_author,
-            status__in=[FollowRequest.Status.ACCEPTED, FollowRequest.Status.PENDING]
-        ).values_list('object_id', flat=True))
 
+        # All public posts from everyone + friends-only from mutual friends + own posts (any visibility)
         feed_entries = Entry.objects.filter(
             Q(visibility=EntryVisibility.PUBLIC) |
-            Q(visibility=EntryVisibility.UNLISTED, author__id__in=unlisted_author_ids) |
+            Q(visibility=EntryVisibility.UNLISTED, author__id__in=following_ids) |
             Q(visibility=EntryVisibility.FRIENDS_ONLY, author__id__in=mutual_friend_ids) |
             Q(author=current_author)
         ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by('-published_at')
