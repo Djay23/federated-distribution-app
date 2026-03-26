@@ -193,10 +193,11 @@ class EntryViewSet(viewsets.ModelViewSet):
             # owner sees all entries
             entries = entries.all()
         else:
+            # For non-owners, check if they are a friend
             is_friend = False
-            follows_them = False
             if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
                 current_author = request.user.author_profile
+                # check mutual follow (both accepted)
                 follows_them = FollowRequest.objects.filter(
                     actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
                 ).exists()
@@ -204,21 +205,15 @@ class EntryViewSet(viewsets.ModelViewSet):
                     actor=author, object=current_author, status=FollowRequest.Status.ACCEPTED
                 ).exists()
                 is_friend = follows_them and they_follow_us
-
+            
             if is_friend:
-                # friends see public, unlisted, and friends-only
+                # friends see public and friends only
                 entries = entries.filter(
                     Q(visibility=EntryVisibility.PUBLIC) |
-                    Q(visibility=EntryVisibility.UNLISTED) |
                     Q(visibility=EntryVisibility.FRIENDS_ONLY)
                 )
-            elif follows_them:
-                # followers (not mutual) see public and unlisted
-                entries = entries.filter(
-                    Q(visibility=EntryVisibility.PUBLIC) |
-                    Q(visibility=EntryVisibility.UNLISTED)
-                )
             else:
+                # non-friends only see public
                 entries = entries.filter(visibility=EntryVisibility.PUBLIC)
         serializer = EntrySerializer(entries, many=True)
         return Response(serializer.data)
@@ -1318,9 +1313,9 @@ def author_profile_page(request, author_id):
     if author.github:
         import_github_activity_for_author(author, limit=5, throttle_minutes=10)
     is_friend = False
-    follows_them = False
     if request.user.is_authenticated and hasattr(request.user, 'author_profile'):
         current_author = request.user.author_profile
+        #check if mutual
         follows_them = FollowRequest.objects.filter(
             actor=current_author, object=author, status=FollowRequest.Status.ACCEPTED
         ).exists()
@@ -1334,6 +1329,7 @@ def author_profile_page(request, author_id):
             entry__author=author
         ).values_list('entry_id', flat=True))
 
+
     if is_owner:
         entries = (
             author.entries
@@ -1341,23 +1337,18 @@ def author_profile_page(request, author_id):
             .annotate(like_count=Count('likes'))
             .order_by("-published_at")
         )
-    elif is_friend:
-        # friends see public, unlisted, and friends-only
-        entries = author.entries.filter(
-            Q(visibility=EntryVisibility.PUBLIC) |
-            Q(visibility=EntryVisibility.UNLISTED) |
-            Q(visibility=EntryVisibility.FRIENDS_ONLY)
-        ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
-    elif follows_them:
-        # followers (not mutual) see public and unlisted
-        entries = author.entries.filter(
-            Q(visibility=EntryVisibility.PUBLIC) |
-            Q(visibility=EntryVisibility.UNLISTED)
-        ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
     else:
-        entries = author.entries.filter(
-            visibility=EntryVisibility.PUBLIC
-        ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
+        if is_friend:
+            # friends see public & friends-only
+            entries = author.entries.filter(
+                Q(visibility=EntryVisibility.PUBLIC) |
+                Q(visibility=EntryVisibility.FRIENDS_ONLY)
+            ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
+        else:
+            # only see public
+            entries = author.entries.filter(
+                visibility=EntryVisibility.PUBLIC
+            ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by("-published_at")
 
     follow_status = None
     if request.user.is_authenticated and not is_owner:
