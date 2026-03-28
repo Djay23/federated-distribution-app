@@ -33,7 +33,7 @@ def make_authenticated_request(method: str, url: str, **kwargs):
     node = get_node_for_url(url)
     
     #Prevent requests to unapproved nodes
-    if node and not node.is_approved:
+    if (node and not node.is_approved) or (node and not node.is_active):
         logger.warning(f"Request from unapproved node: {node.host} ignored.")
         temp_response = requests.models.Response()
         temp_response.status_code = 403
