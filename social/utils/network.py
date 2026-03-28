@@ -56,6 +56,7 @@ def make_authenticated_request(method: str, url: str, **kwargs):
     #Check to handle the disconnection of a node. If remote node rejects, change status to unapproved
     if node and response.status_code in [401, 403]:
         logger.warning(f"Node {node.host} rejected out request: {response.status_code} status code. Status switched to unapproved.")
-        Node.objects.filter(id=node.id).update(is_approved=False)
+
+        Node.objects.filter(id=node.id).update(is_active=False, is_approved=False)
         
     return response

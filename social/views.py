@@ -1764,7 +1764,7 @@ def follow_remote_author(request, author_id):
             )
             sent = send_follow_to_remote_author(current_author, remote_author)
             if not sent:
-                return JsonResponse({"detail": "Follow request saved but could not reach remote node."}, status=202)
+                return JsonResponse({"detail": "Follow request not sent."}, status=202)
             return JsonResponse({"detail": "Follow request sent."}, status=201)
 
     base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
