@@ -292,6 +292,31 @@ def get_or_create_remote_author(author_data):
 
     existing = Author.objects.filter(fqid=fqid).first()
     if existing:
+        # If the stored display name looks like a UUID (i.e. no real name was saved),
+        # try to fetch the real name from the remote node now.
+        try:
+            uuid.UUID(existing.display_name)
+            is_uuid_name = True
+        except (ValueError, AttributeError):
+            is_uuid_name = False
+
+        if is_uuid_name:
+            provided_name = author_data.get("displayName") or author_data.get("display_name")
+            if not provided_name:
+                try:
+                    response = make_authenticated_request("GET", fqid, timeout=5)
+                    if response.status_code == 200:
+                        remote_profile = response.json()
+                        provided_name = (
+                            remote_profile.get("displayName")
+                            or remote_profile.get("display_name")
+                        )
+                except Exception as e:
+                    logger.warning(f"Could not fetch remote author profile from {fqid}: {e}")
+            if provided_name:
+                existing.display_name = provided_name
+                existing.save(update_fields=["display_name"])
+
         return existing
 
     parts = fqid.split("/")
@@ -300,11 +325,24 @@ def get_or_create_remote_author(author_data):
     else:
         host = ""
 
-    display_name = (
-        author_data.get("displayName")
-        or author_data.get("display_name")
-        or fqid.rstrip("/").split("/")[-1]
-    )
+    display_name = author_data.get("displayName") or author_data.get("display_name")
+
+    # If no display name was provided, fetch the author's profile from their remote node
+    if not display_name:
+        try:
+            response = make_authenticated_request("GET", fqid, timeout=5)
+            if response.status_code == 200:
+                remote_profile = response.json()
+                display_name = (
+                    remote_profile.get("displayName")
+                    or remote_profile.get("display_name")
+                )
+        except Exception as e:
+            logger.warning(f"Could not fetch remote author profile from {fqid}: {e}")
+
+    # Final fallback: last segment of the URL (often a UUID, but better than nothing)
+    if not display_name:
+        display_name = fqid.rstrip("/").split("/")[-1]
 
     remote_author = Author.objects.create(
         fqid=fqid,
