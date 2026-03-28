@@ -988,13 +988,7 @@ class InboxView(APIView):
         if not activity_type:
             return Response({"detail": "Activity type is required."}, status=status.HTTP_400_BAD_REQUEST)
         
-        actor_raw = data.get("actor") or data.get("author") or {}
-        if isinstance(actor_raw, dict):
-            actor_fqid = actor_raw.get("id")
-            actor_display_name = actor_raw.get("displayName") or actor_raw.get("display_name")
-        else:
-            actor_fqid = actor_raw
-            actor_display_name = None
+        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
         if not actor_fqid:
             return Response(
                 {"detail": "Missing actor."},
@@ -1063,13 +1057,7 @@ class InboxView(APIView):
         return Response({"detail": "Follow request rejected."}, status=status.HTTP_200_OK)
 
     def _handle_follow(self, request, target_author, data):
-        actor_raw = data.get("actor") or {}
-        if isinstance(actor_raw, dict):
-            actor_fqid = actor_raw.get("id")
-            actor_display_name = actor_raw.get("displayName") or actor_raw.get("display_name")
-        else:
-            actor_fqid = actor_raw
-            actor_display_name = None
+        actor_fqid = data.get("actor")
         if not actor_fqid:
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1077,7 +1065,6 @@ class InboxView(APIView):
         if not actor:
             actor = get_or_create_remote_author({
                 "id": actor_fqid,
-                "displayName": actor_display_name,
             })
 
         if not actor:
@@ -1173,19 +1160,13 @@ class InboxView(APIView):
         """
         Process a Like activity. Object can be an Entry or a Comment fqid.
         """
-        actor_raw = data.get("actor") or {}
-        if isinstance(actor_raw, dict):
-            actor_fqid = actor_raw.get("id")
-            actor_display_name = actor_raw.get("displayName") or actor_raw.get("display_name")
-        else:
-            actor_fqid = actor_raw
-            actor_display_name = None
+        actor_fqid = data.get("actor")
         object_fqid = data.get("object")
 
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid, "displayName": actor_display_name})
+        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid})
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1237,13 +1218,7 @@ class InboxView(APIView):
         Process a Comment activity from a remote node.
         Creates a local Comment so it appears on the post.
         """
-        actor_raw = data.get("actor") or {}
-        if isinstance(actor_raw, dict):
-            actor_fqid = actor_raw.get("id")
-            actor_display_name = actor_raw.get("displayName") or actor_raw.get("display_name")
-        else:
-            actor_fqid = actor_raw
-            actor_display_name = None
+        actor_fqid = data.get("actor")
         object_fqid = data.get("object")
         comment_text = data.get("comment", "")
         content_type = data.get("contentType", "text/plain")
@@ -1252,7 +1227,7 @@ class InboxView(APIView):
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid, "displayName": actor_display_name})
+        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid})
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
