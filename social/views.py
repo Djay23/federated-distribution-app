@@ -4,6 +4,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.authentication import SessionAuthentication
+from social.authentication import NodeAuthentication
 from django.contrib import messages
 
 from rest_framework.response import Response
@@ -962,41 +964,21 @@ class LikedViewSet(viewsets.ViewSet):
 
 class InboxView(APIView):
     """
-    Handle remote Post, follow, like, comment from other nodes
+    Handle remote Post, follow, like, comment from other nodes.
+    Requires valid HTTP Basic Auth credentials matching an active, approved Node.
     """
-    def authenticate_remote_node(self, request, actor_fqid=None):
-        """
-        Validates an incoming request from a remote node.
-        First tries HTTP Basic Auth credential check, then falls back to
-        host-based check using the actor's fqid. This ensures compatibility
-        with nodes that may not send credentials.
-        """
-        auth_header = request.META.get("HTTP_AUTHORIZATION", "")
-        if auth_header.startswith("Basic "):
-            try:
-                decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
-                username, password = decoded.split(":", 1)
-                node = Node.objects.filter(
-                    inbound_username=username,
-                    inbound_password=password,
-                    is_active=True,
-                    is_approved=True
-                ).first()
-                if node:
-                    return node
-            except Exception:
-                pass
+    authentication_classes = [NodeAuthentication, SessionAuthentication]
+    permission_classes = [IsAuthenticated]
 
-        if not actor_fqid:
-            return None
-        parts = actor_fqid.split("/")
-        if len(parts) < 3:
-            return None
-        host = f"{parts[0]}//{parts[2]}/"
-        return (
-            Node.objects.filter(host=host, is_active=True, is_approved=True).first()
-            or Node.objects.filter(api_base__startswith=host, is_active=True, is_approved=True).first()
-        )
+    def authenticate_remote_node(self, request):
+        """
+        Returns the Node that authenticated this request (set by NodeAuthentication),
+        or None if the requester is not a remote node (e.g. a local session user).
+        """
+        # NodeAuthentication sets request.auth to the matched Node object
+        if hasattr(request, 'auth') and isinstance(request.auth, Node):
+            return request.auth
+        return None
 
     def post(self, request, author_id):
         author = get_object_or_404(Author, id=author_id)
@@ -1013,9 +995,13 @@ class InboxView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if not self.authenticate_remote_node(request, actor_fqid):
+        # By the time we reach here, NodeAuthentication + IsAuthenticated have already
+        # verified the request comes from a known, active, approved node.
+        # We still check here to guard against session-authenticated local users
+        # accidentally hitting this endpoint.
+        if not self.authenticate_remote_node(request):
             return Response(
-                {"detail": "Unknown or unapproved node."},
+                {"detail": "This endpoint requires node-level authentication."},
                 status=status.HTTP_403_FORBIDDEN
             )
         
