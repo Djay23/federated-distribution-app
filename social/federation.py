@@ -26,12 +26,7 @@ def send_like_to_remote_author(local_author, entry):
 
     payload = {
         "type": "Like",
-        "actor": {
-            "type": "author",
-            "id": local_author.fqid,
-            "displayName": local_author.display_name,
-            "host": local_author.host,
-        },
+        "actor": local_author.fqid,
         "object": entry.fqid,
         "id": f"{local_author.fqid.rstrip('/')}/liked/{uuid.uuid4().hex}",
     }
@@ -64,12 +59,7 @@ def send_comment_to_remote_author(local_author, comment, entry):
     payload = {
         "type": "Comment",
         "id": comment.fqid,
-        "actor": {
-            "type": "author",
-            "id": local_author.fqid,
-            "displayName": local_author.display_name,
-            "host": local_author.host,
-        },
+        "actor": local_author.fqid,
         "object": entry.fqid,
         "comment": comment.content,
         "contentType": comment.content_type,
@@ -459,12 +449,7 @@ def send_follow_to_remote_author(local_author, remote_author):
     payload = {
         "type": "Follow",
         "id": f"{local_author.fqid.rstrip('/')}/follow/{remote_author_id}",
-        "actor": {
-            "type": "author",
-            "id": local_author.fqid,
-            "displayName": local_author.display_name,
-            "host": local_author.host,
-        },
+        "actor": local_author.fqid,
         "object": remote_author.fqid,
     }
 
