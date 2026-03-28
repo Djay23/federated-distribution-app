@@ -290,6 +290,9 @@ def get_or_create_remote_author(author_data):
     if not fqid:
         return None
 
+    # Normalize trailing slashes to prevent duplicated Remote Authors
+    fqid = fqid.rstrip("/")
+
     existing = Author.objects.filter(fqid=fqid).first()
     if existing:
         return existing

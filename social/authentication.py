@@ -55,11 +55,9 @@ class NodeAuthentication(BaseAuthentication):
         ).first()
 
         if not node:
-            # We explicitly raise AuthenticationFailed instead of returning None
-            # because if basic auth credentials are provided but fail validation,
-            # this request should be rejected as Unauthorized (401) immediately
-            # rather than falling back to default Django User authentication.
-            raise AuthenticationFailed('Invalid node username/password.')
+            # We explicitly return None so the built-in Django User BasicAuthentication 
+            # can take a crack at it!
+            return None
 
         # Success! Return the proxy NodeUser and the Node object as the auth token
         return (NodeUser(node), node)
