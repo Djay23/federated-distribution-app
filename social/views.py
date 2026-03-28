@@ -1073,12 +1073,10 @@ class InboxView(APIView):
         if not actor_fqid:
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first()
-        if not actor:
-            actor = get_or_create_remote_author({
-                "id": actor_fqid,
-                "displayName": actor_display_name,
-            })
+        actor = get_or_create_remote_author({
+            "id": actor_fqid,
+            "displayName": actor_display_name,
+        })
 
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
@@ -1185,7 +1183,7 @@ class InboxView(APIView):
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid, "displayName": actor_display_name})
+        actor = get_or_create_remote_author({"id": actor_fqid, "displayName": actor_display_name})
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1252,7 +1250,7 @@ class InboxView(APIView):
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid, "displayName": actor_display_name})
+        actor = get_or_create_remote_author({"id": actor_fqid, "displayName": actor_display_name})
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
