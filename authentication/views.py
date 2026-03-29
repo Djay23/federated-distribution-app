@@ -15,6 +15,7 @@ from social.models import Author, FollowRequest, Entry, EntryLike, EntryVisibili
 def home_page(request):
     current_author = getattr(request.user, "author_profile", None)
     feed_entries = []
+    incoming_follow_requests_count = 0
 
     if current_author:
         # Authors that follow each other back (mutual friends)
