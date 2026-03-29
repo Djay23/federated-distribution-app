@@ -18,7 +18,7 @@ def get_node_for_url(url: str):
     # Often node.host and node.api_base are similar but we should check both.
     
     #Search active nodes regardless of approval initially to refernce node
-    for node in Node.objects.filter(is_active=True):
+    for node in Node.objects.all():
         if url.startswith(node.api_base) or url.startswith(node.host) or node.host.startswith(base_host):
             return node
             
@@ -33,7 +33,7 @@ def make_authenticated_request(method: str, url: str, **kwargs):
     node = get_node_for_url(url)
     
     #Prevent requests to unapproved nodes
-    if (node and not node.is_approved) or (node and not node.is_active):
+    if node and not( node.is_approved and node.is_active):
         logger.warning(f"Request from unapproved node: {node.host} ignored.")
         temp_response = requests.models.Response()
         temp_response.status_code = 403

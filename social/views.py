@@ -1856,11 +1856,19 @@ def stream_page(request):
     #Authors that follow each other back - Friends
     mutual_friends_ids = list(FollowRequest.objects.filter(actor__in=following_ids, object=current_author, status=FollowRequest.Status.ACCEPTED).values_list('actor_id', flat=True))
 
+    #Ignore entries from inactive or unapproved remote nodes
+    blocked_hosts = set(Node.objects.filter(
+        Q(is_active=False) | Q(is_approved=False)
+    ).values_list('host', flat=True))
+
     #Prevent several trips to DB using Q for when our number of entries increases
     entries = Entry.objects.filter(
         Q(visibility=EntryVisibility.PUBLIC) |
         Q(visibility=EntryVisibility.UNLISTED, author__id__in=following_ids) |
         Q(visibility=EntryVisibility.FRIENDS_ONLY, author_id__in=mutual_friends_ids)
+    ).exclude(
+        author__is_local=False,
+        author__host__in=blocked_hosts
     ).annotate(like_count=Count('likes')).order_by('-published_at')
 
     liked_entry_ids = list(
