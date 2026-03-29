@@ -1960,7 +1960,8 @@ def author_search_page(request):
                 messages.info(request, "You are already following this author.")
                 return redirect("author-search-page")
             elif existing.status == FollowRequest.Status.PENDING:
-                # Re-send in case it wasn't delivered before
+                existing.status = FollowRequest.Status.ACCEPTED
+                existing.save(update_fields=["status"])
                 sent = send_follow_to_remote_author(current_author, remote_author)
                 name = remote_author.display_name or remote_author.fqid
                 if sent:
@@ -1975,6 +1976,8 @@ def author_search_page(request):
                     fqid=f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}",
                     summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
                 )
+                existing.status = FollowRequest.Status.ACCEPTED
+                existing.save(update_fields=["status"])
                 sent = send_follow_to_remote_author(current_author, remote_author)
                 if not sent:
                     messages.warning(request, "Follow request saved but could not reach remote node. It will sync when they accept.")
@@ -1991,7 +1994,7 @@ def author_search_page(request):
             actor=current_author,
             object=remote_author,
             msg_summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
-            status=FollowRequest.Status.PENDING,
+            status=FollowRequest.Status.ACCEPTED,
         )
 
         sent = send_follow_to_remote_author(current_author, remote_author)
