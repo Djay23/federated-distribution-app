@@ -1019,7 +1019,7 @@ class InboxView(APIView):
             return self._handle_unfollow(request, author, data)
         elif activity_type == "Reject":
             return self._handle_reject(request, author, data)
-        elif activity_type in ['Post', 'entry']:
+        elif activity_type in ['Post', 'Entry']:
             return self._handle_post(request, author, data)
         elif activity_type == "Like":
             return self._handle_like(request, author, data)
@@ -1258,11 +1258,14 @@ class InboxView(APIView):
 
     def _handle_post(self, request, target_author, data):
         # Store a remote post in the local DB so it shows in streams
-        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
         if not actor_fqid:
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
         author = Author.objects.filter(fqid=actor_fqid).first()
+        if not author:
+            author = get_or_create_remote_author(actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid})
         if not author:
             return Response({"detail": "Author not found."}, status=status.HTTP_400_BAD_REQUEST)
 
