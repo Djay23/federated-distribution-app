@@ -1,9 +1,10 @@
+import base64
 from unittest.mock import patch
-'''
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIRequestFactory
 
 from social.federation import deliver_entry_to_remote_followers
 from social.models import Author, Entry, EntryVisibility, FollowRequest, Node
@@ -11,6 +12,9 @@ from social.views import InboxView
 
 
 class ImageFederationTests(TestCase):
+    NODE_USER = "node_user"
+    NODE_PASS = "node_pass"
+
     def setUp(self):
         self.factory = APIRequestFactory()
 
@@ -34,8 +38,10 @@ class ImageFederationTests(TestCase):
             display_name="Remote Node",
             is_active=True,
             is_approved=True,
-            outbound_username="node_user",
-            outbound_password="node_pass",
+            outbound_username=self.NODE_USER,
+            outbound_password=self.NODE_PASS,
+            inbound_username=self.NODE_USER,
+            inbound_password=self.NODE_PASS,
         )
 
         FollowRequest.objects.create(
@@ -56,6 +62,10 @@ class ImageFederationTests(TestCase):
             image="http://localhost:8000/media/uploads/images/example.png",
             visibility=EntryVisibility.PUBLIC,
         )
+
+    def _basic_auth_header(self):
+        credentials = base64.b64encode(f"{self.NODE_USER}:{self.NODE_PASS}".encode()).decode()
+        return f"Basic {credentials}"
 
     @patch("social.federation.make_authenticated_request")
     def test_deliver_entry_to_remote_followers_includes_image(self, mock_request):
@@ -85,8 +95,12 @@ class ImageFederationTests(TestCase):
             "visibility": "PUBLIC",
         }
 
-        request = self.factory.post(inbox_url, payload, format="json")
-        force_authenticate(request, user=self.local_user)
+        request = self.factory.post(
+            inbox_url,
+            payload,
+            format="json",
+            HTTP_AUTHORIZATION=self._basic_auth_header(),
+        )
         response = inbox_view(request, author_id=self.local_author.id)
         self.assertEqual(response.status_code, 201)
 
@@ -107,11 +121,14 @@ class ImageFederationTests(TestCase):
             "visibility": "PUBLIC",
         }
 
-        request = self.factory.post(inbox_url, payload, format="json")
-        force_authenticate(request, user=self.local_user)
+        request = self.factory.post(
+            inbox_url,
+            payload,
+            format="json",
+            HTTP_AUTHORIZATION=self._basic_auth_header(),
+        )
         response = inbox_view(request, author_id=self.local_author.id)
         self.assertEqual(response.status_code, 201)
 
         created = Entry.objects.get(fqid=payload["id"])
         self.assertEqual(created.image, payload["content"])
-    '''

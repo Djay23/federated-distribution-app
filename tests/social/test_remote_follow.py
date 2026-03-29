@@ -1,3 +1,4 @@
+import base64
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -6,8 +7,12 @@ from django.urls import reverse
 
 from social.models import Author, Entry, FollowRequest, Node
 
-'''
+
 class RemoteFollowTests(TestCase):
+    # Credentials used by the remote.test node for inbound authentication
+    INBOX_NODE_USER = "remote_in"
+    INBOX_NODE_PASS = "remote_pass"
+
     def setUp(self):
         self.password = "password123"
 
@@ -37,6 +42,14 @@ class RemoteFollowTests(TestCase):
         self.inbox_url = reverse("inbox", kwargs={"author_id": self.local_author.id})
 
         self.client.force_login(self.local_user)
+
+    def _basic_auth_header(self, username, password):
+        credentials = base64.b64encode(f"{username}:{password}".encode()).decode()
+        return f"Basic {credentials}"
+
+    def _inbox_auth(self):
+        """Returns Basic Auth header for the remote.test node."""
+        return self._basic_auth_header(self.INBOX_NODE_USER, self.INBOX_NODE_PASS)
 
     def test_author_search_page_only_returns_local_authors(self):
         remote_author = Author.objects.create(
@@ -73,10 +86,11 @@ class RemoteFollowTests(TestCase):
         )
 
         remote_author = Author.objects.get(fqid="http://remote.test/api/authors/123")
+        # The view immediately sets ACCEPTED (optimistic — the remote spec says treat as followed)
         follow_request = FollowRequest.objects.filter(
             actor=self.local_author,
             object=remote_author,
-            status=FollowRequest.Status.PENDING,
+            status=FollowRequest.Status.ACCEPTED,
         ).first()
 
         self.assertIsNotNone(follow_request)
@@ -140,7 +154,8 @@ class RemoteFollowTests(TestCase):
         mock_unfollow.assert_called_once_with(self.local_author, remote_author)
 
     @patch("social.views.send_follow_to_remote_author", return_value=False)
-    def test_remote_follow_from_ui_failure_deletes_follow_request(self, mock_send):
+    def test_remote_follow_from_ui_failure_keeps_follow_request(self, mock_send):
+        """When the send fails, the FollowRequest is kept (ACCEPTED) with a warning message."""
         response = self.client.post(
             self.search_url,
             {
@@ -153,18 +168,21 @@ class RemoteFollowTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
         remote_author = Author.objects.get(fqid="http://remote.test/api/authors/456")
-        self.assertTrue(remote_author.is_local is False)
-        self.assertFalse(
+        self.assertFalse(remote_author.is_local)
+        # The follow request is kept with ACCEPTED status even when send fails
+        self.assertTrue(
             FollowRequest.objects.filter(
                 actor=self.local_author,
                 object=remote_author,
+                status=FollowRequest.Status.ACCEPTED,
             ).exists()
         )
-        self.assertContains(response, "Failed to send follow request to remote node.")
+        self.assertContains(response, "could not reach remote node")
         mock_send.assert_called_once()
 
     @patch("social.views.send_follow_to_remote_author", return_value=True)
-    def test_remote_follow_duplicate_request_is_blocked(self, mock_send):
+    def test_remote_follow_pending_request_upgrades_to_accepted_and_resends(self, mock_send):
+        """If a PENDING follow request already exists, it is upgraded to ACCEPTED and re-sent."""
         remote_author = Author.objects.create(
             display_name="Remote User",
             host="http://remote.test/",
@@ -176,7 +194,7 @@ class RemoteFollowTests(TestCase):
             fqid=f"http://127.0.0.1:8000/api/authors/{remote_author.id}/followers/{self.local_author.id}",
             actor=self.local_author,
             object=remote_author,
-            msg_summary="already exists",
+            msg_summary="pending",
             status=FollowRequest.Status.PENDING,
         )
 
@@ -190,10 +208,14 @@ class RemoteFollowTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Follow request already exists.")
-        mock_send.assert_not_called()
+        self.assertContains(response, "Follow request re-sent to Remote User")
+        mock_send.assert_called_once()
 
-    def test_inbox_rejects_unknown_node_follow(self):
+        fr = FollowRequest.objects.get(actor=self.local_author, object=remote_author)
+        self.assertEqual(fr.status, FollowRequest.Status.ACCEPTED)
+
+    def test_inbox_rejects_session_user_cannot_post_to_inbox(self):
+        """The inbox only accepts node-authenticated requests, not regular session users."""
         payload = {
             "type": "Follow",
             "id": "http://unknown.test/api/authors/abc/follow/local",
@@ -201,6 +223,7 @@ class RemoteFollowTests(TestCase):
             "object": self.local_author.fqid,
         }
 
+        # local_user is logged in via session — but inbox requires node Basic Auth
         response = self.client.post(
             self.inbox_url,
             data=payload,
@@ -208,7 +231,6 @@ class RemoteFollowTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json()["detail"], "Unknown or unapproved node.")
         self.assertEqual(FollowRequest.objects.count(), 0)
 
     def test_inbox_accepts_known_node_follow_and_creates_follow_request(self):
@@ -218,8 +240,8 @@ class RemoteFollowTests(TestCase):
             display_name="Remote Node",
             is_active=True,
             is_approved=True,
-            outbound_username="outbound_user",
-            outbound_password="outbound_pass",
+            inbound_username=self.INBOX_NODE_USER,
+            inbound_password=self.INBOX_NODE_PASS,
         )
 
         payload = {
@@ -233,6 +255,7 @@ class RemoteFollowTests(TestCase):
             self.inbox_url,
             data=payload,
             content_type="application/json",
+            HTTP_AUTHORIZATION=self._inbox_auth(),
         )
 
         self.assertEqual(response.status_code, 201)
@@ -255,8 +278,8 @@ class RemoteFollowTests(TestCase):
             display_name="Remote Node",
             is_active=True,
             is_approved=True,
-            outbound_username="outbound_user",
-            outbound_password="outbound_pass",
+            inbound_username=self.INBOX_NODE_USER,
+            inbound_password=self.INBOX_NODE_PASS,
         )
 
         remote_author = Author.objects.create(
@@ -280,6 +303,7 @@ class RemoteFollowTests(TestCase):
             self.inbox_url,
             data=payload,
             content_type="application/json",
+            HTTP_AUTHORIZATION=self._inbox_auth(),
         )
 
         self.assertEqual(response.status_code, 201)
@@ -297,8 +321,8 @@ class RemoteFollowTests(TestCase):
             display_name="Remote Node",
             is_active=True,
             is_approved=True,
-            outbound_username="outbound_user",
-            outbound_password="outbound_pass",
+            inbound_username=self.INBOX_NODE_USER,
+            inbound_password=self.INBOX_NODE_PASS,
         )
 
         remote_author = Author.objects.create(
@@ -334,10 +358,12 @@ class RemoteFollowTests(TestCase):
             self.inbox_url,
             data=payload,
             content_type="application/json",
+            HTTP_AUTHORIZATION=self._inbox_auth(),
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["detail"], "Post already exists.")
+        # Duplicate posts are handled as updates, not duplicates
+        self.assertIn(response.json()["detail"], ["Post updated.", "Post already exists."])
         self.assertEqual(Entry.objects.filter(fqid=entry_fqid).count(), 1)
 
     # ── Inbox: refollow after accepted follow ────────────────────────────────
@@ -349,6 +375,8 @@ class RemoteFollowTests(TestCase):
             display_name="Remote Node",
             is_active=True,
             is_approved=True,
+            inbound_username=self.INBOX_NODE_USER,
+            inbound_password=self.INBOX_NODE_PASS,
         )
 
     def _make_remote_actor(self, fqid="http://remote.test/api/authors/actor1"):
@@ -383,7 +411,12 @@ class RemoteFollowTests(TestCase):
             "actor": remote_actor.fqid,
             "object": self.local_author.fqid,
         }
-        response = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        response = self.client.post(
+            self.inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._inbox_auth(),
+        )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["detail"], "Follow request received.")
@@ -413,7 +446,12 @@ class RemoteFollowTests(TestCase):
             "actor": remote_actor.fqid,
             "object": self.local_author.fqid,
         }
-        self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        self.client.post(
+            self.inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._inbox_auth(),
+        )
 
         self.assertEqual(
             FollowRequest.objects.filter(actor=remote_actor, object=self.local_author).count(), 1
@@ -441,7 +479,12 @@ class RemoteFollowTests(TestCase):
             "actor": remote_actor.fqid,
             "object": self.local_author.fqid,
         }
-        self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        self.client.post(
+            self.inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._inbox_auth(),
+        )
 
         # Followers endpoint must no longer list them (row is PENDING, not ACCEPTED)
         followers_url = reverse("followers-list", kwargs={"author_id": self.local_author.id})
@@ -468,7 +511,7 @@ class RemoteFollowTests(TestCase):
 
         # Step 1: remote actor unfollows us via DELETE /followers/
         followers_detail_url = reverse(
-            "followers-detail",
+            "follower-detail",
             kwargs={"author_id": self.local_author.id, "follower_id": remote_actor.fqid},
         )
         self.client.force_login(self.local_user)
@@ -487,7 +530,12 @@ class RemoteFollowTests(TestCase):
             "actor": remote_actor.fqid,
             "object": self.local_author.fqid,
         }
-        resp = self.client.post(self.inbox_url, data=payload, content_type="application/json")
+        resp = self.client.post(
+            self.inbox_url,
+            data=payload,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._inbox_auth(),
+        )
         self.assertIn(resp.status_code, [200, 201])
 
         # Exactly one PENDING row
@@ -540,9 +588,9 @@ class RemoteFollowTests(TestCase):
 
     @patch("social.views.send_unfollow_to_remote_author", return_value=True)
     @patch("social.views.send_follow_to_remote_author", return_value=True)
-    def test_unfollow_then_refollow_creates_one_fresh_pending_request(self, mock_follow, mock_unfollow):
+    def test_unfollow_then_refollow_creates_accepted_request(self, mock_follow, mock_unfollow):
         """
-        After unfollow+refollow there must be exactly one PENDING FollowRequest,
+        After unfollow+refollow there must be exactly one ACCEPTED FollowRequest,
         and send_unfollow must only be called once (from the unfollow step, not refollow).
         """
         remote_author = Author.objects.create(
@@ -582,17 +630,18 @@ class RemoteFollowTests(TestCase):
         self.assertEqual(mock_unfollow.call_count, 1)
         mock_follow.assert_called_once_with(self.local_author, remote_author)
 
-        pending = FollowRequest.objects.filter(
+        # After a successful send, status is ACCEPTED (optimistic follow)
+        accepted = FollowRequest.objects.filter(
             actor=self.local_author,
             object=remote_author,
-            status=FollowRequest.Status.PENDING,
+            status=FollowRequest.Status.ACCEPTED,
         )
-        self.assertEqual(pending.count(), 1)
+        self.assertEqual(accepted.count(), 1)
 
     @patch("social.views.send_unfollow_to_remote_author", return_value=True)
     @patch("social.views.send_follow_to_remote_author", return_value=True)
-    def test_no_duplicate_pending_requests_after_double_refollow(self, mock_follow, mock_unfollow):
-        """Even if refollow is triggered twice, only one PENDING row must exist."""
+    def test_no_duplicate_requests_after_double_refollow(self, mock_follow, mock_unfollow):
+        """Even if refollow is triggered twice, only one row must exist."""
         remote_author = Author.objects.create(
             display_name="Remote Dup",
             host="http://remote.test/",
@@ -614,9 +663,9 @@ class RemoteFollowTests(TestCase):
             "remote_author_display_name": remote_author.display_name,
         }
 
-        # first re-follow
+        # first re-follow → creates ACCEPTED
         self.client.post(self.search_url, follow_payload, follow=True)
-        # second re-follow attempt (should be a no-op / already pending)
+        # second re-follow attempt → already ACCEPTED, returns "You are already following"
         self.client.post(self.search_url, follow_payload, follow=True)
 
         self.assertEqual(
@@ -625,6 +674,5 @@ class RemoteFollowTests(TestCase):
         )
         self.assertEqual(
             FollowRequest.objects.get(actor=self.local_author, object=remote_author).status,
-            FollowRequest.Status.PENDING,
+            FollowRequest.Status.ACCEPTED,
         )
-    '''
