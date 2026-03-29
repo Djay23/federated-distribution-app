@@ -983,7 +983,7 @@ class InboxView(APIView):
     def post(self, request, author_id):
         author = get_object_or_404(Author, id=author_id)
         data = request.data
-        activity_type = data.get("type")
+        activity_type = (data.get("type") or "").capitalize()
 
         if not activity_type:
             return Response({"detail": "Activity type is required."}, status=status.HTTP_400_BAD_REQUEST)
@@ -1752,7 +1752,9 @@ def follow_remote_author(request, author_id):
         if existing.status == FollowRequest.Status.ACCEPTED:
             return JsonResponse({"detail": "Already following."}, status=200)
         elif existing.status == FollowRequest.Status.PENDING:
-            # Re-send in case it wasn't delivered
+            # Auto-accept and re-send in case it wasn't delivered
+            existing.status = FollowRequest.Status.ACCEPTED
+            existing.save(update_fields=["status"])
             sent = send_follow_to_remote_author(current_author, remote_author)
             return JsonResponse({"detail": "Follow re-sent." if sent else "Follow exists but could not reach remote."}, status=200)
         elif existing.status == FollowRequest.Status.REJECTED:
@@ -1762,6 +1764,8 @@ def follow_remote_author(request, author_id):
                 fqid=f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}",
                 summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
             )
+            existing.status = FollowRequest.Status.ACCEPTED
+            existing.save(update_fields=["status"])
             sent = send_follow_to_remote_author(current_author, remote_author)
             if not sent:
                 return JsonResponse({"detail": "Follow request not sent."}, status=202)
@@ -1775,13 +1779,12 @@ def follow_remote_author(request, author_id):
         actor=current_author,
         object=remote_author,
         msg_summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
-        status=FollowRequest.Status.PENDING,
+        status=FollowRequest.Status.ACCEPTED,
     )
 
     sent = send_follow_to_remote_author(current_author, remote_author)
 
     if not sent:
-        # Keep the pending follow locally — sync will reconcile later
         return JsonResponse({"detail": "Follow request saved but could not reach remote node."}, status=202)
 
     return JsonResponse({"detail": "Follow request sent."}, status=201)
