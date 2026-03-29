@@ -889,19 +889,24 @@ class FollowingViewSet(viewsets.ViewSet):
                     summary=f"{author.display_name} wants to follow {target.display_name}",
                 )
                 if not target.is_local:
+                    existing.status = FollowRequest.Status.ACCEPTED
+                    existing.save(update_fields=["status"])
                     send_follow_to_remote_author(author, target)
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
         fqid = _api_object_url(f"/api/authors/{target.id}/followers/{author.id}", request=request)
         
+        initial_status = FollowRequest.Status.ACCEPTED if not target.is_local else FollowRequest.Status.PENDING
         follow_request = FollowRequest.objects.create(
             fqid=fqid,
             actor=author,
             object=target,
             msg_summary=f"{author.display_name} wants to follow {target.display_name}",
-            status=FollowRequest.Status.PENDING
+            status=initial_status,
         )
+        if not target.is_local:
+            send_follow_to_remote_author(author, target)
         serializer = FollowRequestSerializer(follow_request)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
@@ -1710,12 +1715,13 @@ def follow_author(request, author_id):
             if not existing:
                 base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
                 fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
+                initial_status = FollowRequest.Status.ACCEPTED if not target_author.is_local else FollowRequest.Status.PENDING
                 FollowRequest.objects.create(
                     fqid=fqid,
                     actor=current_author,
                     object=target_author,
                     msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}",
-                    status=FollowRequest.Status.PENDING
+                    status=initial_status,
                 )
                 if not target_author.is_local:
                     send_follow_to_remote_author(current_author, target_author)
