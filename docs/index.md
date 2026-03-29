@@ -1,3 +1,3 @@
 # Lime API Documentation
 
-- [API References](API_REFERENCES.md)
+- [API Reference](API_REFERENCE.md)
