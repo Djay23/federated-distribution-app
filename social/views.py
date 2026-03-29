@@ -889,19 +889,24 @@ class FollowingViewSet(viewsets.ViewSet):
                     summary=f"{author.display_name} wants to follow {target.display_name}",
                 )
                 if not target.is_local:
+                    existing.status = FollowRequest.Status.ACCEPTED
+                    existing.save(update_fields=["status"])
                     send_follow_to_remote_author(author, target)
                 serializer = FollowRequestSerializer(existing)
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
         
         fqid = _api_object_url(f"/api/authors/{target.id}/followers/{author.id}", request=request)
         
+        initial_status = FollowRequest.Status.ACCEPTED if not target.is_local else FollowRequest.Status.PENDING
         follow_request = FollowRequest.objects.create(
             fqid=fqid,
             actor=author,
             object=target,
             msg_summary=f"{author.display_name} wants to follow {target.display_name}",
-            status=FollowRequest.Status.PENDING
+            status=initial_status,
         )
+        if not target.is_local:
+            send_follow_to_remote_author(author, target)
         serializer = FollowRequestSerializer(follow_request)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
@@ -983,12 +988,13 @@ class InboxView(APIView):
     def post(self, request, author_id):
         author = get_object_or_404(Author, id=author_id)
         data = request.data
-        activity_type = data.get("type")
+        activity_type = (data.get("type") or "").capitalize()
 
         if not activity_type:
             return Response({"detail": "Activity type is required."}, status=status.HTTP_400_BAD_REQUEST)
         
-        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
         if not actor_fqid:
             return Response(
                 {"detail": "Missing actor."},
@@ -1013,7 +1019,7 @@ class InboxView(APIView):
             return self._handle_unfollow(request, author, data)
         elif activity_type == "Reject":
             return self._handle_reject(request, author, data)
-        elif activity_type == "Post":
+        elif activity_type in ['Post', 'Entry']:
             return self._handle_post(request, author, data)
         elif activity_type == "Like":
             return self._handle_like(request, author, data)
@@ -1057,15 +1063,15 @@ class InboxView(APIView):
         return Response({"detail": "Follow request rejected."}, status=status.HTTP_200_OK)
 
     def _handle_follow(self, request, target_author, data):
-        actor_fqid = data.get("actor")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
         if not actor_fqid:
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
+        actor_data = actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid}
         actor = Author.objects.filter(fqid=actor_fqid).first()
         if not actor:
-            actor = get_or_create_remote_author({
-                "id": actor_fqid,
-            })
+            actor = get_or_create_remote_author(actor_data)
 
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
@@ -1252,11 +1258,14 @@ class InboxView(APIView):
 
     def _handle_post(self, request, target_author, data):
         # Store a remote post in the local DB so it shows in streams
-        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
         if not actor_fqid:
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
         author = Author.objects.filter(fqid=actor_fqid).first()
+        if not author:
+            author = get_or_create_remote_author(actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid})
         if not author:
             return Response({"detail": "Author not found."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1270,12 +1279,16 @@ class InboxView(APIView):
         if not image_url and isinstance(data.get("content"), str) and str(content_type).startswith("image/"):
             image_url = data.get("content", "")
 
+        visibility = data.get("visibility", "PUBLIC")
+        if visibility == "FRIENDS":
+            visibility = "FRIENDS_ONLY"
+
         fields = {
             "title": data.get("title", ""),
             "content": data.get("content", ""),
             "content_type": content_type,
             "image": image_url,
-            "visibility": data.get("visibility", "PUBLIC"),
+            "visibility": visibility,
         }
 
         # this pdate existing post (handles edits, reupload, remove-image). Test if it works :(
@@ -1709,12 +1722,13 @@ def follow_author(request, author_id):
             if not existing:
                 base = (getattr(settings, "BASE_URL", "") or "").rstrip("/")
                 fqid = f"{base}/api/authors/{target_author.id}/followers/{current_author.id}"
+                initial_status = FollowRequest.Status.ACCEPTED if not target_author.is_local else FollowRequest.Status.PENDING
                 FollowRequest.objects.create(
                     fqid=fqid,
                     actor=current_author,
                     object=target_author,
                     msg_summary=f"{current_author.display_name} wants to follow {target_author.display_name}",
-                    status=FollowRequest.Status.PENDING
+                    status=initial_status,
                 )
                 if not target_author.is_local:
                     send_follow_to_remote_author(current_author, target_author)
@@ -1752,7 +1766,9 @@ def follow_remote_author(request, author_id):
         if existing.status == FollowRequest.Status.ACCEPTED:
             return JsonResponse({"detail": "Already following."}, status=200)
         elif existing.status == FollowRequest.Status.PENDING:
-            # Re-send in case it wasn't delivered
+            # Auto-accept and re-send in case it wasn't delivered
+            existing.status = FollowRequest.Status.ACCEPTED
+            existing.save(update_fields=["status"])
             sent = send_follow_to_remote_author(current_author, remote_author)
             return JsonResponse({"detail": "Follow re-sent." if sent else "Follow exists but could not reach remote."}, status=200)
         elif existing.status == FollowRequest.Status.REJECTED:
@@ -1762,6 +1778,8 @@ def follow_remote_author(request, author_id):
                 fqid=f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}",
                 summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
             )
+            existing.status = FollowRequest.Status.ACCEPTED
+            existing.save(update_fields=["status"])
             sent = send_follow_to_remote_author(current_author, remote_author)
             if not sent:
                 return JsonResponse({"detail": "Follow request not sent."}, status=202)
@@ -1775,13 +1793,12 @@ def follow_remote_author(request, author_id):
         actor=current_author,
         object=remote_author,
         msg_summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
-        status=FollowRequest.Status.PENDING,
+        status=FollowRequest.Status.ACCEPTED,
     )
 
     sent = send_follow_to_remote_author(current_author, remote_author)
 
     if not sent:
-        # Keep the pending follow locally — sync will reconcile later
         return JsonResponse({"detail": "Follow request saved but could not reach remote node."}, status=202)
 
     return JsonResponse({"detail": "Follow request sent."}, status=201)
@@ -1958,7 +1975,8 @@ def author_search_page(request):
                 messages.info(request, "You are already following this author.")
                 return redirect("author-search-page")
             elif existing.status == FollowRequest.Status.PENDING:
-                # Re-send in case it wasn't delivered before
+                existing.status = FollowRequest.Status.ACCEPTED
+                existing.save(update_fields=["status"])
                 sent = send_follow_to_remote_author(current_author, remote_author)
                 name = remote_author.display_name or remote_author.fqid
                 if sent:
@@ -1973,6 +1991,8 @@ def author_search_page(request):
                     fqid=f"{base}/api/authors/{remote_author.id}/followers/{current_author.id}",
                     summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
                 )
+                existing.status = FollowRequest.Status.ACCEPTED
+                existing.save(update_fields=["status"])
                 sent = send_follow_to_remote_author(current_author, remote_author)
                 if not sent:
                     messages.warning(request, "Follow request saved but could not reach remote node. It will sync when they accept.")
@@ -1989,7 +2009,7 @@ def author_search_page(request):
             actor=current_author,
             object=remote_author,
             msg_summary=f"{current_author.display_name} wants to follow {remote_author.display_name}",
-            status=FollowRequest.Status.PENDING,
+            status=FollowRequest.Status.ACCEPTED,
         )
 
         sent = send_follow_to_remote_author(current_author, remote_author)
