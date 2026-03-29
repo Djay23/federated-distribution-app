@@ -1279,12 +1279,16 @@ class InboxView(APIView):
         if not image_url and isinstance(data.get("content"), str) and str(content_type).startswith("image/"):
             image_url = data.get("content", "")
 
+        visibility = data.get("visibility", "PUBLIC")
+        if visibility == "FRIENDS":
+            visibility = "FRIENDS_ONLY"
+
         fields = {
             "title": data.get("title", ""),
             "content": data.get("content", ""),
             "content_type": content_type,
             "image": image_url,
-            "visibility": data.get("visibility", "PUBLIC"),
+            "visibility": visibility,
         }
 
         # this pdate existing post (handles edits, reupload, remove-image). Test if it works :(
