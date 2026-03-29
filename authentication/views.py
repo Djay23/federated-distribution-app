@@ -8,13 +8,14 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from .forms import RegisterForm
-from social.models import Author, FollowRequest, Entry, EntryLike, EntryVisibility
+from social.models import Author, FollowRequest, Entry, EntryLike, EntryVisibility, Node
 
 
 @login_required
 def home_page(request):
     current_author = getattr(request.user, "author_profile", None)
     feed_entries = []
+    incoming_follow_requests_count = 0
 
     if current_author:
         # Authors that follow each other back (mutual friends)
@@ -28,13 +29,21 @@ def home_page(request):
             status=FollowRequest.Status.ACCEPTED
         ).values_list('actor_id', flat=True))
 
+        blocked_hosts = set(Node.objects.filter(
+            Q(is_active=False) | Q(is_approved=False)
+        ).values_list('host', flat=True))
+
         # All public posts from everyone + friends-only from mutual friends + own posts (any visibility)
         feed_entries = Entry.objects.filter(
             Q(visibility=EntryVisibility.PUBLIC) |
             Q(visibility=EntryVisibility.UNLISTED, author__id__in=following_ids) |
             Q(visibility=EntryVisibility.FRIENDS_ONLY, author__id__in=mutual_friend_ids) |
             Q(author=current_author)
-        ).exclude(visibility=EntryVisibility.DELETED).annotate(like_count=Count('likes')).order_by('-published_at')
+        ).exclude(visibility=EntryVisibility.DELETED
+        ).exclude(
+            author__is_local=False,
+            author__host__in=blocked_hosts
+        ).annotate(like_count=Count('likes')).order_by('-published_at')
 
         incoming_follow_requests_count = 0
         if current_author:
