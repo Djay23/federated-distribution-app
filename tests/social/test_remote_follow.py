@@ -86,7 +86,7 @@ class RemoteFollowTests(TestCase):
         )
 
         remote_author = Author.objects.get(fqid="http://remote.test/api/authors/123")
-        # The view immediately sets ACCEPTED (optimistic — the remote spec says treat as followed)
+        # The view immediately sets ACCEPTED (optimistic)
         follow_request = FollowRequest.objects.filter(
             actor=self.local_author,
             object=remote_author,
@@ -223,7 +223,7 @@ class RemoteFollowTests(TestCase):
             "object": self.local_author.fqid,
         }
 
-        # local_user is logged in via session — but inbox requires node Basic Auth
+        # local_user is logged in via session but inbox requires node Basic Auth
         response = self.client.post(
             self.inbox_url,
             data=payload,
@@ -366,7 +366,7 @@ class RemoteFollowTests(TestCase):
         self.assertIn(response.json()["detail"], ["Post updated.", "Post already exists."])
         self.assertEqual(Entry.objects.filter(fqid=entry_fqid).count(), 1)
 
-    # ── Inbox: refollow after accepted follow ────────────────────────────────
+    # Inbox: refollow after accepted follow 
 
     def _make_node(self):
         return Node.objects.create(
@@ -543,7 +543,7 @@ class RemoteFollowTests(TestCase):
         self.assertEqual(rows.count(), 1)
         self.assertEqual(rows.first().status, FollowRequest.Status.PENDING)
 
-    # ── Unfollow / Refollow (outbound) ──────────────────────────────────────
+    # Unfollow / Refollow (outbound)
 
     @patch("social.views.send_unfollow_to_remote_author", return_value=True)
     @patch("social.views.send_follow_to_remote_author", return_value=True)
@@ -625,8 +625,7 @@ class RemoteFollowTests(TestCase):
             },
             follow=True,
         )
-
-        # send_unfollow must NOT have been called a second time
+        
         self.assertEqual(mock_unfollow.call_count, 1)
         mock_follow.assert_called_once_with(self.local_author, remote_author)
 
@@ -663,9 +662,9 @@ class RemoteFollowTests(TestCase):
             "remote_author_display_name": remote_author.display_name,
         }
 
-        # first re-follow → creates ACCEPTED
+        # first re-follow creates ACCEPTED
         self.client.post(self.search_url, follow_payload, follow=True)
-        # second re-follow attempt → already ACCEPTED, returns "You are already following"
+        # second re-follow attempt returns already ACCEPTED, returns "You are already following"
         self.client.post(self.search_url, follow_payload, follow=True)
 
         self.assertEqual(
