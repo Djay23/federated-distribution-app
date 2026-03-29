@@ -1019,7 +1019,7 @@ class InboxView(APIView):
             return self._handle_unfollow(request, author, data)
         elif activity_type == "Reject":
             return self._handle_reject(request, author, data)
-        elif activity_type in ['Post', 'entries']:
+        elif activity_type in ['Post', 'entry']:
             return self._handle_post(request, author, data)
         elif activity_type == "Like":
             return self._handle_like(request, author, data)
