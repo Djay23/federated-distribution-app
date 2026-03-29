@@ -1,3 +1,4 @@
+import re
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -27,7 +28,7 @@ import uuid
 import base64
 
 from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType, Node
-from .forms import AuthorProfileForm, EntryCreateForm
+from .forms import AuthorProfileForm, EntryCreateForm, NodeForm
 from .federation import (
     deliver_entry_to_remote_followers,
     get_or_create_remote_author,
@@ -62,6 +63,19 @@ from .serializers import (
 
 import logging
 logger = logging.getLogger(__name__)
+
+
+def normalize_visibility(value):
+    if not value:
+        return "PUBLIC"
+    key = re.sub(r'[^a-z]', '', value.lower())
+    return {
+        "public": "PUBLIC",
+        "unlisted": "UNLISTED",
+        "friends": "FRIENDS_ONLY",
+        "friendsonly": "FRIENDS_ONLY",
+        "deleted": "DELETED",
+    }.get(key, "PUBLIC")
 
 def _node_base_url(request=None):
     """
@@ -1279,9 +1293,7 @@ class InboxView(APIView):
         if not image_url and isinstance(data.get("content"), str) and str(content_type).startswith("image/"):
             image_url = data.get("content", "")
 
-        visibility = data.get("visibility", "PUBLIC")
-        if visibility == "FRIENDS":
-            visibility = "FRIENDS_ONLY"
+        visibility = normalize_visibility(data.get("visibility"))
 
         fields = {
             "title": data.get("title", ""),
@@ -2213,3 +2225,51 @@ def unlike_comment(request, author_id, serial, comment_pk):
         CommentLike.objects.filter(comment=comment, author=current_author).delete()
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
+
+
+@login_required
+def node_list_view(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Admin access required.")
+    nodes = Node.objects.all().order_by('display_name')
+    return render(request, 'social/nodes/node_list.html', {'nodes': nodes})
+
+
+@login_required
+def node_create_view(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Admin access required.")
+    if request.method == 'POST':
+        form = NodeForm(request.POST)
+        if form.is_valid():
+            form.save()
+            return redirect('node-list')
+    else:
+        form = NodeForm()
+    return render(request, 'social/nodes/node_form.html', {'form': form, 'action': 'Add'})
+
+
+@login_required
+def node_edit_view(request, node_id):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Admin access required.")
+    node = get_object_or_404(Node, id=node_id)
+    if request.method == 'POST':
+        form = NodeForm(request.POST, instance=node)
+        if form.is_valid():
+            form.save()
+            return redirect('node-list')
+    else:
+        form = NodeForm(instance=node)
+    return render(request, 'social/nodes/node_form.html', {'form': form, 'action': 'Edit', 'node': node})
+
+
+@login_required
+def node_delete_view(request, node_id):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Admin access required.")
+    node = get_object_or_404(Node, id=node_id)
+    if request.method == 'POST':
+        node.delete()
+        return redirect('node-list')
+    return render(request, 'social/nodes/node_confirm_delete.html', {'node': node})

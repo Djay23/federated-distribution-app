@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import Author, Entry
+from .models import Author, Entry, Node
 
 
 class AuthorProfileForm(forms.ModelForm):
@@ -24,4 +24,10 @@ class ImageUploadForm(forms.ModelForm):
         from .models import HostedImage
         model = HostedImage
         fields = ["file"]
+
+class NodeForm(forms.ModelForm):
+    class Meta:
+        model = Node
+        fields = ['host', 'api_base', 'display_name', 'is_active', 'is_approved',
+                  'outbound_username', 'outbound_password','inbound_username', 'inbound_password',]
 

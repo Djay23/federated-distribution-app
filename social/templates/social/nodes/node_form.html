@@ -1,0 +1,117 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ action }} Node - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+    <style>
+        .node-form { display: flex; flex-direction: column; gap: 14px; }
+        .node-form label { font-size: 13px; font-weight: 600; margin-bottom: 3px; display: block; }
+        .node-form input[type="text"],
+        .node-form input[type="url"],
+        .node-form input[type="password"] {
+            width: 100%; padding: 8px 10px; border: 1px solid #ccc;
+            border-radius: 6px; font-size: 14px; box-sizing: border-box;
+        }
+        .node-form .checkbox-row { display: flex; align-items: center; gap: 8px; }
+        .node-form .checkbox-row input { width: auto; }
+        .form-actions { display: flex; gap: 10px; margin-top: 8px; }
+        .section-divider { font-size: 12px; font-weight: 700; text-transform: uppercase;
+            color: #888; border-bottom: 1px solid #eee; padding-bottom: 4px; margin-top: 6px; }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div style="grid-column: 1;">
+                <a href="{% url 'node-list' %}" class="accent-btn nav-back-btn">&larr; Back to Nodes</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+            <div class="nav-user">
+                <form method="POST" action="{% url 'logout_page' %}" class="nav-logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn">Logout</button>
+                </form>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="feed-container" style="max-width: 600px; margin: 0 auto;">
+            <h1 class="card-title" style="margin-bottom: 20px;">{{ action }} Node</h1>
+
+            <div class="feature-card" style="padding: 24px;">
+                <form method="POST" class="node-form">
+                    {% csrf_token %}
+
+                    <p class="section-divider">Connection</p>
+
+                    <div>
+                        <label for="{{ form.display_name.id_for_label }}">Display Name</label>
+                        {{ form.display_name }}
+                        {% if form.display_name.errors %}
+                            <p style="color:#c0392b; font-size:12px;">{{ form.display_name.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label for="{{ form.host.id_for_label }}">Host URL <span style="color:#c0392b">*</span></label>
+                        {{ form.host }}
+                        {% if form.host.errors %}
+                            <p style="color:#c0392b; font-size:12px;">{{ form.host.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label for="{{ form.api_base.id_for_label }}">API Base URL <span style="color:#c0392b">*</span></label>
+                        {{ form.api_base }}
+                        {% if form.api_base.errors %}
+                            <p style="color:#c0392b; font-size:12px;">{{ form.api_base.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <p class="section-divider">Status</p>
+
+                    <div class="checkbox-row">
+                        {{ form.is_active }}
+                        <label for="{{ form.is_active.id_for_label }}">Active</label>
+                    </div>
+                    <div class="checkbox-row">
+                        {{ form.is_approved }}
+                        <label for="{{ form.is_approved.id_for_label }}">Approved</label>
+                    </div>
+
+                    <p class="section-divider">Outbound Credentials</p>
+
+                    <div>
+                        <label for="{{ form.outbound_username.id_for_label }}">Username</label>
+                        {{ form.outbound_username }}
+                    </div>
+                    <div>
+                        <label for="{{ form.outbound_password.id_for_label }}">Password</label>
+                        {{ form.outbound_password }}
+                    </div>
+
+                    <p class="section-divider">Inbound Credentials</p>
+
+                    <div>
+                        <label for="{{ form.inbound_username.id_for_label }}">Username</label>
+                        {{ form.inbound_username }}
+                    </div>
+                    <div>
+                        <label for="{{ form.inbound_password.id_for_label }}">Password</label>
+                        {{ form.inbound_password }}
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="accent-btn">Save Node</button>
+                        <a href="{% url 'node-list' %}" class="logout-btn">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
