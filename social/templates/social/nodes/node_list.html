@@ -1,0 +1,73 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Federated Nodes - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div style="grid-column: 1;">
+                <a href="{% url 'home' %}" class="accent-btn nav-back-btn">&larr; Home</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+            <div class="nav-user">
+                <form method="POST" action="{% url 'logout_page' %}" class="nav-logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn">Logout</button>
+                </form>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="feed-container">
+            <h1 class="card-title" style="margin-bottom: 10px;">Federated Nodes</h1>
+            <a href="{% url 'node-create' %}" class="accent-btn" style="display: inline-flex; align-items: center; justify-content: center; margin-bottom: 20px;">+ Add Node</a>
+
+            {% if nodes %}
+            {% for node in nodes %}
+            <div class="feature-card" style="padding: 15px; margin-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                    <div>
+                        <h3 style="margin: 0 0 6px;">{{ node.display_name|default:node.host }}</h3>
+                        <p style="margin: 2px 0; font-size: 13px; color: #666;">Host: {{ node.host }}</p>
+                        <p style="margin: 2px 0; font-size: 13px; color: #666;">API: {{ node.api_base }}</p>
+                        <div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;">
+                            {% if node.is_active and node.is_approved %}
+                            <span style="font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #d4edda; color: #155724; font-weight: 600;">
+                                ● Connected
+                            </span>
+                            {% else %}
+                            <span style="font-size: 12px; padding: 2px 8px; border-radius: 10px;
+                                background: {% if node.is_active %}#d4edda{% else %}#f8d7da{% endif %};
+                                color: {% if node.is_active %}#155724{% else %}#721c24{% endif %};">
+                                {% if node.is_active %}Active{% else %}Inactive{% endif %}
+                            </span>
+                            <span style="font-size: 12px; padding: 2px 8px; border-radius: 10px;
+                                background: {% if node.is_approved %}#d4edda{% else %}#fff3cd{% endif %};
+                                color: {% if node.is_approved %}#155724{% else %}#856404{% endif %};">
+                                {% if node.is_approved %}Approved{% else %}Pending Approval{% endif %}
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <a href="{% url 'node-edit' node.id %}" class="accent-btn" style="font-size: 13px;">Edit</a>
+                        <a href="{% url 'node-delete' node.id %}" class="logout-btn" style="font-size: 13px;">Delete</a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="feature-card" style="padding: 20px; text-align: center;">
+                <p style="color: #666;">No nodes configured yet. Add one to start federating.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

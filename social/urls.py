@@ -148,4 +148,10 @@ urlpatterns = [
         views.InboxView.as_view(),
         name="inbox",
     ),
+
+    # Node management
+    path("nodes/", views.node_list_view, name="node-list"),
+    path("nodes/add/", views.node_create_view, name="node-create"),
+    path("nodes/<uuid:node_id>/edit/", views.node_edit_view, name="node-edit"),
+    path("nodes/<uuid:node_id>/delete/", views.node_delete_view, name="node-delete"),
 ]

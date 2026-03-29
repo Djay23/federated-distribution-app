@@ -79,11 +79,19 @@
                     </div>
                 </a>
 
+                {% if user.is_staff %}
+                <a href="{% url 'node-list' %}" class="feature-card" style="padding: 15px; cursor: pointer; height: 100%; box-sizing: border-box; text-decoration: none;">
+                    <h3 style="font-size: 16px; margin-bottom: 5px;">🌐 Federated</h3>
+                    <p style="font-size: 13px; line-height: 1.4;">Connect with users across different social
+                        distribution servers seamlessly.</p>
+                </a>
+                {% else %}
                 <div class="feature-card" style="padding: 15px;">
                     <h3 style="font-size: 16px; margin-bottom: 5px;">🌐 Federated</h3>
                     <p style="font-size: 13px; line-height: 1.4;">Connect with users across different social
                         distribution servers seamlessly.</p>
                 </div>
+                {% endif %}
             </div>
         </div>
 

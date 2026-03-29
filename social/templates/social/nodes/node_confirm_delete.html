@@ -1,0 +1,39 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delete Node - Social Distribution</title>
+    <link rel="stylesheet" href="{% static 'authentication/css/home.css' %}?v=1.4">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div style="grid-column: 1;">
+                <a href="{% url 'node-list' %}" class="accent-btn nav-back-btn">&larr; Back to Nodes</a>
+            </div>
+            <div class="nav-brand">Social Distribution</div>
+            <div class="nav-user">
+                <form method="POST" action="{% url 'logout_page' %}" class="nav-logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-btn">Logout</button>
+                </form>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="welcome-card delete-card">
+            <h1 class="delete-title">Delete Node</h1>
+            <p class="delete-msg">Are you sure you want to remove <strong>{{ node.display_name|default:node.host }}</strong>?</p>
+            <p style="font-size: 13px; color: #666;">This will disconnect your node from <strong>{{ node.host }}</strong>. Any remote authors or posts from this node will remain in your database.</p>
+            <form method="POST" class="delete-actions">
+                {% csrf_token %}
+                <a href="{% url 'node-list' %}" class="accent-btn btn-cancel">Cancel</a>
+                <button type="submit" class="logout-btn">Yes, delete</button>
+            </form>
+        </div>
+    </div>
+</body>
+</html>
