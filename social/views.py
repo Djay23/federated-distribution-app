@@ -988,7 +988,8 @@ class InboxView(APIView):
         if not activity_type:
             return Response({"detail": "Activity type is required."}, status=status.HTTP_400_BAD_REQUEST)
         
-        actor_fqid = data.get("actor") or (data.get("author", {}) or {}).get("id")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
         if not actor_fqid:
             return Response(
                 {"detail": "Missing actor."},
@@ -1057,15 +1058,15 @@ class InboxView(APIView):
         return Response({"detail": "Follow request rejected."}, status=status.HTTP_200_OK)
 
     def _handle_follow(self, request, target_author, data):
-        actor_fqid = data.get("actor")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
         if not actor_fqid:
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
+        actor_data = actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid}
         actor = Author.objects.filter(fqid=actor_fqid).first()
         if not actor:
-            actor = get_or_create_remote_author({
-                "id": actor_fqid,
-            })
+            actor = get_or_create_remote_author(actor_data)
 
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
