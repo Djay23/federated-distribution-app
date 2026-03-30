@@ -18,7 +18,6 @@ class EntryContentType(models.TextChoices):
     IMAGE_JPEG = "image/jpeg", "JPEG"
     IMAGE_PNG = "image/png", "PNG"
 
-
 # Create your models here.
 class Author(models.Model):
     """

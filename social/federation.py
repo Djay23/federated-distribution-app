@@ -214,7 +214,7 @@ def deliver_like_to_remote_followers(like, entry):
         except Exception as e:
             logger.error(f"Error delivering like to {inbox_url}: {e}")
 
-
+#
 def _fan_out_to_remote_followers(post_author, payload):
     """Generic helper: POST an activity payload to all remote followers' inboxes."""
     followers = FollowRequest.objects.filter(
@@ -298,6 +298,32 @@ def send_comment_like_to_remote_author(local_author, comment_like, comment):
     except Exception as e:
         logger.error(f"Error sending comment like to {inbox_url}: {e}")
 
+def send_comment_unlike_to_remote_author(local_author, comment):
+    """Notify a remote post author that a local user unliked their comment"""
+    remote_author = comment.author
+    if remote_author.is_local:
+        return
+
+    node = find_node_for_author(remote_author)
+    if not node:
+        logger.warning(f"No active node for {remote_author.fqid}")
+        return
+
+    remote_id = remote_author.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox"
+
+    
+    payload = {
+        "type": "unlike",
+        "actor": local_author.fqid,
+        "author": _author_dict(local_author), # Full author object 
+        "object": comment.fqid,
+    }
+
+    try:
+        make_authenticated_request("POST", inbox_url, json=payload)
+    except Exception as e:
+        logger.error(f"Error sending comment unlike to {inbox_url}: {e}")
 
 def deliver_comment_like_to_remote_followers(comment_like, comment):
     """Fan out a comment Like to all remote followers of the local post author."""
@@ -308,6 +334,15 @@ def deliver_comment_like_to_remote_followers(comment_like, comment):
         "author": _author_dict(comment_like.author),
         "object": comment.fqid,
     })
+
+def deliver_unlike_to_remote_followers(post_author, object_fqid, actor_fqid):
+    """Fan out an 'unlike' to remote followers of the post author"""
+    payload = {
+        "type": "unlike",
+        "actor": actor_fqid,
+        "object": object_fqid,
+    }
+    _fan_out_to_remote_followers(post_author, payload)
 
 
 def deliver_entry_to_remote_followers(entry):

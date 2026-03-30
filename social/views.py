@@ -43,6 +43,7 @@ from .federation import (
     send_comment_to_remote_author,
     deliver_comment_to_remote_followers,
     deliver_like_to_remote_followers,
+    deliver_unlike_to_remote_followers,
     deliver_post_delete_to_remote_followers,
     deliver_comment_delete_to_remote_followers,
     send_comment_delete_to_remote_author,
@@ -2208,18 +2209,21 @@ def like_entry(request, author_id, serial):
                 deliver_like_to_remote_followers(new_like, entry)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
+# social/views.py
 
 @login_required
 def unlike_entry(request, author_id, serial):
-    """
-    Unlike an entry, then redirect back to wherever the user came from.
-    """
     if request.method == "POST":
         entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         current_author = request.user.author_profile
-        EntryLike.objects.filter(entry=entry, author=current_author).delete()
-        if not entry.author.is_local:
+        
+        # Issue 2 Fix: Add fan-out call for local posts
+        if entry.author.is_local:
+            deliver_unlike_to_remote_followers(entry.author, entry.fqid, current_author.fqid)
+        else:
             send_unlike_to_remote_author(current_author, entry)
+
+        EntryLike.objects.filter(entry=entry, author=current_author).delete()
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
 
@@ -2248,17 +2252,21 @@ def like_comment(request, author_id, serial, comment_pk):
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
 
-
 @login_required
 def unlike_comment(request, author_id, serial, comment_pk):
-    """
-    Unlike a comment, then redirect back to wherever the user came from.
-    """
     if request.method == "POST":
         entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         comment = get_object_or_404(Comment, entry=entry, pk=comment_pk, is_deleted=False)
         current_author = request.user.author_profile
         
+        # Issue 1 Fix: Add federation calls for comment unlikes
+        if comment.author.is_local:
+            # If the comment is on a local author's post, fan out to followers
+            deliver_unlike_to_remote_followers(entry.author, comment.fqid, current_author.fqid)
+        else:
+            # If the comment belongs to a remote author, notify them directly
+            send_comment_unlike_to_remote_author(current_author, comment)
+
         CommentLike.objects.filter(comment=comment, author=current_author).delete()
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
