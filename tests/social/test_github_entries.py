@@ -121,10 +121,11 @@ class GitHubActivityToEntriesUserStoryTests(APITestCase):
         self.assertEqual(first, 1)
         self.assertEqual(second, 0)
         self.assertEqual(Entry.objects.filter(author=self.author).count(), 1)
-    '''
+    
     def test_public_github_entries_visible_via_posts_api(self):
         """
-        API-level verification: a public GitHub entry is visible from the author's posts endpoint.
+        API-level verification: an authenticated user can see a public GitHub entry
+        from the author's posts endpoint.
         """
         Entry.objects.create(
             author=self.author,
@@ -135,10 +136,12 @@ class GitHubActivityToEntriesUserStoryTests(APITestCase):
         )
 
         posts_url = self._url(
-            "author-posts",  
+            "author-posts",
             "/api/authors/{author_id}/posts/",
             author_id=str(self.author.id),
         )
+
+        self.client.force_login(self.user)
 
         resp = self.client.get(posts_url)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
@@ -146,4 +149,3 @@ class GitHubActivityToEntriesUserStoryTests(APITestCase):
         body = resp.content.decode("utf-8").lower()
         self.assertIn("github", body)
         self.assertIn("push", body)
-    '''

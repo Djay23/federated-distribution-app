@@ -9,7 +9,7 @@ import datetime
 
 from social.models import Author, Entry, EntryVisibility
 
-'''
+
 class PublicEntriesAPITests(TestCase):
     """
     API Tests for US 3: As an author, I want to be able to make my entries "public",
@@ -126,13 +126,13 @@ class PublicEntriesAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['title'], "Public Post")
 
-    def test_api_unauthenticated_user_can_see_public_entry_in_list(self):
-        """unauthenticated users should see public entry in author's post list"""
+    def test_api_unauthenticated_user_cant_see_public_entry_in_list(self):
+        """unauthenticated users shouldnt see public entry in author's post list"""
         
         # No authentication
         response = self.api_client.get(self.author_posts_url)
         
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         
         # Parse response
         if isinstance(response.data, list):
@@ -147,13 +147,13 @@ class PublicEntriesAPITests(TestCase):
         self.assertNotIn("Friends Only Post", entry_titles)
         self.assertEqual(len(entry_titles), 1)
 
-    def test_api_unauthenticated_user_can_view_public_entry_detail(self):
+    def test_api_unauthenticated_user_cant_view_public_entry_detail(self):
         """unauthenticated users should be able to view public entry detail"""
         
         # No authentication
         response = self.api_client.get(self.entry_detail_url)
         
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(response.data['title'], "Public Post")
 
     def test_api_owner_can_create_public_entry(self):
@@ -397,4 +397,4 @@ class PublicEntriesAPITests(TestCase):
         response = self.api_client.get(wrong_url)
         
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-    '''
+    

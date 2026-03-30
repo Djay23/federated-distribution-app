@@ -81,17 +81,12 @@ class AuthorPublicProfileApiTests(TestCase):
 
     def _entry_api(self, serial):
         return f"/api/authors/{self.alice_author.id}/posts/{serial}/"
-    '''
-    def test_unauthenticated_posts_list_returns_only_public_non_deleted(self):
+    
+    def test_unauthenticated_posts_list_returns_forbidden(self):
         response = self.client.get(self._posts_api())
 
-        self.assertEqual(response.status_code, 200)
-        titles = [item["title"] for item in response.data]
-        self.assertEqual(titles, ["Public new", "Public old"])
-        self.assertNotIn("Friends only", titles)
-        self.assertNotIn("Unlisted", titles)
-        self.assertNotIn("Deleted", titles)
-    '''
+        self.assertEqual(response.status_code, 401)
+    
     def test_authenticated_non_owner_posts_list_returns_only_public(self):
         self.client.force_login(self.bob_user)
         response = self.client.get(self._posts_api())
@@ -108,19 +103,19 @@ class AuthorPublicProfileApiTests(TestCase):
         titles = [item["title"] for item in response.data]
         self.assertEqual(titles, ["Unlisted", "Friends only", "Public new", "Public old"])
         self.assertNotIn("Deleted", titles)
-    '''
+    
     def test_unauthenticated_can_retrieve_public_entry(self):
         response = self.client.get(self._entry_api(self.public_new.serial))
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["title"], "Public new")
-    '''
-    '''
+    
+    
     def test_unauthenticated_cannot_retrieve_friends_only_entry(self):
         response = self.client.get(self._entry_api(self.friends_only.serial))
 
-        self.assertEqual(response.status_code, 404)
-    '''
+        self.assertEqual(response.status_code, 401)
+    
     def test_owner_can_retrieve_friends_only_entry(self):
         self.client.force_login(self.alice_user)
         response = self.client.get(self._entry_api(self.friends_only.serial))
