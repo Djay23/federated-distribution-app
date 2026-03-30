@@ -10,6 +10,7 @@ class EntrySerializer(serializers.ModelSerializer):
     author = AuthorSummarySerializer(read_only=True)
     contentType = serializers.CharField(source="content_type")
     published = serializers.DateTimeField(source="published_at", read_only=True)
+    visibility = serializers.SerializerMethodField()
 
     class Meta:
         model = Entry
@@ -27,7 +28,11 @@ class EntrySerializer(serializers.ModelSerializer):
 
     def get_type(self, obj):
         return "post"
-
+    
+    def get_visibility(self, obj):
+        if obj.visibility == "FRIENDS_ONLY":
+            return "FRIENDS"
+        return obj.visibility
 
 class EntryCreateSerializer(serializers.ModelSerializer):
     contentType = serializers.CharField(source="content_type", required=False)
