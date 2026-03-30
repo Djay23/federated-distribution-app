@@ -574,7 +574,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class FollowRequestViewSet
+class FollowRequestViewSet(viewsets.ModelViewSet):
     queryset = FollowRequest.objects.all()
     serializer_class = FollowRequestSerializer
     lookup_field = "id"
