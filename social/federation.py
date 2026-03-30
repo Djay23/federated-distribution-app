@@ -299,8 +299,8 @@ def send_comment_like_to_remote_author(local_author, comment_like, comment):
         logger.error(f"Error sending comment like to {inbox_url}: {e}")
 
 def send_comment_unlike_to_remote_author(local_author, comment):
-    """Notify a remote post author that a local user unliked their comment"""
-    remote_author = comment.author
+    """Notify the remote post author that a local user unliked a comment on their post."""
+    remote_author = comment.entry.author  # notify the post author, not the comment author
     if remote_author.is_local:
         return
 
@@ -312,16 +312,17 @@ def send_comment_unlike_to_remote_author(local_author, comment):
     remote_id = remote_author.fqid.rstrip("/").split("/")[-1]
     inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox"
 
-    
     payload = {
         "type": "unlike",
         "actor": local_author.fqid,
-        "author": _author_dict(local_author), # Full author object 
+        "author": _author_dict(local_author),
         "object": comment.fqid,
     }
 
     try:
-        make_authenticated_request("POST", inbox_url, json=payload)
+        response = make_authenticated_request("POST", inbox_url, json=payload)
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to send comment unlike to {inbox_url}: {response.status_code}")
     except Exception as e:
         logger.error(f"Error sending comment unlike to {inbox_url}: {e}")
 

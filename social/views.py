@@ -1319,11 +1319,15 @@ class InboxView(APIView):
         if not author:
             return Response({"detail": "Author not found."}, status=status.HTTP_400_BAD_REQUEST)
 
-        fqid = data.get("id")
-        if not fqid:
-            return Response({"detail": "Missing post id."}, status=status.HTTP_400_BAD_REQUEST)
+        fqid = data.get("id") or f"{author.fqid.rstrip('/')}/posts/{uuid.uuid4().hex}"
+        # If the remote fqid is somehow too long for our DB field, generate a local one
+        if len(fqid) > 512:
+            fqid = f"{author.fqid.rstrip('/')}/posts/{uuid.uuid4().hex}"
 
-        image_url = data.get("image", "") or ""
+        raw_image = data.get("image", "") or ""
+        # Skip images that are too long for the DB field (e.g. base64 data URLs)
+        image_url = raw_image if len(raw_image) <= 512 else ""
+
         content_type = data.get("contentType", "text/plain")
         # Some nodes place image URLs directly in content for image/* posts.
         if not image_url and isinstance(data.get("content"), str) and str(content_type).startswith("image/"):
@@ -1339,13 +1343,17 @@ class InboxView(APIView):
             "visibility": visibility,
         }
 
-        # this pdate existing post (handles edits, reupload, remove-image). Test if it works :(
+        # Update existing post (handles edits, reupload, remove-image)
         if Entry.objects.filter(fqid=fqid).exists():
             Entry.objects.filter(fqid=fqid).exclude(visibility="DELETED").update(**fields)
             return Response({"detail": "Post updated."}, status=status.HTTP_200_OK)
 
         serial = fqid.rstrip("/").split("/")[-1]
-        Entry.objects.create(fqid=fqid, serial=serial, author=author, **fields)
+        try:
+            Entry.objects.create(fqid=fqid, serial=serial, author=author, **fields)
+        except Exception as e:
+            logger.error(f"Failed to create remote entry {fqid}: {e}")
+            return Response({"detail": "Failed to store post."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
     
 
@@ -2259,13 +2267,12 @@ def unlike_comment(request, author_id, serial, comment_pk):
         comment = get_object_or_404(Comment, entry=entry, pk=comment_pk, is_deleted=False)
         current_author = request.user.author_profile
         
-        # Issue 1 Fix: Add federation calls for comment unlikes
-        if comment.author.is_local:
-            # If the comment is on a local author's post, fan out to followers
-            deliver_unlike_to_remote_followers(entry.author, comment.fqid, current_author.fqid)
-        else:
-            # If the comment belongs to a remote author, notify them directly
+        # If the post is on a remote author's node, notify them directly.
+        # If the post is local, fan out the unlike to remote followers.
+        if not entry.author.is_local:
             send_comment_unlike_to_remote_author(current_author, comment)
+        else:
+            deliver_unlike_to_remote_followers(entry.author, comment.fqid, current_author.fqid)
 
         CommentLike.objects.filter(comment=comment, author=current_author).delete()
 
