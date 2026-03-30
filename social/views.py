@@ -329,6 +329,7 @@ class EntryViewSet(viewsets.ModelViewSet):
             )
         
         entry.soft_delete()
+        deliver_post_delete_to_remote_followers(entry)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
