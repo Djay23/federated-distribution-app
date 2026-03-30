@@ -242,8 +242,11 @@ def deliver_post_delete_to_remote_followers(entry):
     _fan_out_to_remote_followers(entry.author, {
         "type": "Delete",
         "actor": entry.author.fqid,
-        "object": {
-            "id": entry.fqid,
+        "object": entry.fqid,
+    })
+    entry_data = dict(EntrySerializer(entry).data)
+    entry_data["type"] = "Post"
+    _fan_out_to_remote_followers(entry.author, entry_data)
             "type": "Post",
         },
     })

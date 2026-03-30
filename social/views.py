@@ -1357,8 +1357,12 @@ class InboxView(APIView):
             "visibility": visibility,
         }
 
-        # Update existing post (handles edits, reupload, remove-image)
         if Entry.objects.filter(fqid=fqid).exists():
+            if visibility == "DELETED":
+                existing = Entry.objects.filter(fqid=fqid).exclude(visibility="DELETED").first()
+                if existing:
+                    existing.soft_delete()
+                return Response({"detail": "Post deleted."}, status=status.HTTP_200_OK)
             entry = Entry.objects.filter(fqid=fqid).exclude(visibility="DELETED").first()
             if entry:
                 Entry.objects.filter(pk=entry.pk).update(**fields)
