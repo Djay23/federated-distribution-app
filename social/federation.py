@@ -7,6 +7,21 @@ from .utils.network import make_authenticated_request
 
 logger = logging.getLogger(__name__)
 
+
+def find_node_for_author(author):
+    """
+    Find an active, approved Node for a remote author.
+    Uses api_base prefix matching against the author's fqid to avoid
+    fragile exact-match comparisons on the host field (which can differ
+    in trailing slash, scheme, or path depending on how the admin entered it).
+    """
+    fqid = (author.fqid or "").rstrip("/")
+    for node in Node.objects.filter(is_active=True, is_approved=True):
+        if fqid.startswith(node.api_base.rstrip("/")):
+            return node
+    return None
+
+
 def send_like_to_remote_author(local_author, entry):
     """
     Send a Like activity to the inbox of a remote entry's author.
@@ -16,13 +31,13 @@ def send_like_to_remote_author(local_author, entry):
     if remote_author.is_local:
         return
 
-    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    node = find_node_for_author(remote_author)
     if not node:
         logger.warning(f"No active approved node for host {remote_author.host}")
         return
 
     remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
-    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox"
 
     payload = {
         "type": "Like",
@@ -48,13 +63,13 @@ def send_unlike_to_remote_author(local_author, entry):
     if remote_author.is_local:
         return
 
-    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    node = find_node_for_author(remote_author)
     if not node:
         logger.warning(f"No active approved node for host {remote_author.host}")
         return
 
     remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
-    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox"
 
     payload = {
         "type": "Unlike",
@@ -88,13 +103,13 @@ def send_comment_to_remote_author(local_author, comment, entry):
     if remote_author.is_local:
         return
 
-    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    node = find_node_for_author(remote_author)
     if not node:
         logger.warning(f"No active approved node for host {remote_author.host}")
         return
 
     remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
-    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox"
 
     payload = {
         "type": "Comment",
@@ -137,12 +152,12 @@ def deliver_comment_to_remote_followers(comment, entry):
         follower = follow_request.actor
         if follower.is_local:
             continue
-        node = Node.objects.filter(host=follower.host, is_active=True, is_approved=True).first()
+        node = find_node_for_author(follower)
         if not node:
             logger.warning(f"No active approved node found for host {follower.host}")
             continue
         follower_id = follower.fqid.rstrip("/").split("/")[-1]
-        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox"
         try:
             response = make_authenticated_request("POST", inbox_url, json=payload)
             if response.status_code not in [200, 201, 202, 204]:
@@ -173,12 +188,12 @@ def deliver_like_to_remote_followers(like, entry):
         follower = follow_request.actor
         if follower.is_local:
             continue
-        node = Node.objects.filter(host=follower.host, is_active=True, is_approved=True).first()
+        node = find_node_for_author(follower)
         if not node:
             logger.warning(f"No active approved node found for host {follower.host}")
             continue
         follower_id = follower.fqid.rstrip("/").split("/")[-1]
-        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox"
         try:
             response = make_authenticated_request("POST", inbox_url, json=payload)
             if response.status_code not in [200, 201, 202, 204]:
@@ -196,11 +211,11 @@ def _fan_out_to_remote_followers(post_author, payload):
         follower = fr.actor
         if follower.is_local:
             continue
-        node = Node.objects.filter(host=follower.host, is_active=True, is_approved=True).first()
+        node = find_node_for_author(follower)
         if not node:
             continue
         follower_id = follower.fqid.rstrip("/").split("/")[-1]
-        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox"
         try:
             response = make_authenticated_request("POST", inbox_url, json=payload)
             if response.status_code not in [200, 201, 202, 204]:
@@ -232,11 +247,11 @@ def send_comment_delete_to_remote_author(local_author, comment, entry):
     remote_author = entry.author
     if remote_author.is_local:
         return
-    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    node = find_node_for_author(remote_author)
     if not node:
         return
     remote_id = remote_author.fqid.rstrip("/").split("/")[-1]
-    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox/"
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox"
     try:
         make_authenticated_request("POST", inbox_url, json={
             "type": "Delete",
@@ -252,11 +267,11 @@ def send_comment_like_to_remote_author(local_author, comment_like, comment):
     remote_author = comment.entry.author
     if remote_author.is_local:
         return
-    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    node = find_node_for_author(remote_author)
     if not node:
         return
     remote_id = remote_author.fqid.rstrip("/").split("/")[-1]
-    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox/"
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox"
     try:
         response = make_authenticated_request("POST", inbox_url, json={
             "type": "Like",
@@ -303,13 +318,13 @@ def deliver_entry_to_remote_followers(entry):
             continue
 
         #Find the node for this follower
-        node = Node.objects.filter(host=follower.host, is_active=True, is_approved=True,).first()
+        node = find_node_for_author(follower)
 
         if not node:
             logger.warning(f"No active approved node found for host {follower.host}")
             continue
 
-        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower.fqid.rstrip('/').split('/')[-1]}/inbox/"
+        inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower.fqid.rstrip('/').split('/')[-1]}/inbox"
 
         try:
             response = make_authenticated_request(
@@ -412,7 +427,7 @@ def sync_pending_outbound_follows(local_author):
         if remote_author.is_local:
             continue
 
-        node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+        node = find_node_for_author(remote_author)
         if not node:
             continue
 
@@ -434,18 +449,14 @@ def send_accept_to_remote_author(local_author, remote_follower):
     Send an Accept activity to a remote follower's inbox after we accept their follow request.
     Called when a local author accepts a follow request from a remote author.
     """
-    known_node = Node.objects.filter(
-        is_active=True,
-        is_approved=True,
-        host=remote_follower.host,
-    ).first()
+    known_node = find_node_for_author(remote_follower)
 
     if not known_node:
         logger.warning(f"No active approved node found for host {remote_follower.host}")
         return False
 
     follower_id = remote_follower.fqid.rstrip("/").split("/")[-1]
-    inbox_url = f"{known_node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+    inbox_url = f"{known_node.api_base.rstrip('/')}/authors/{follower_id}/inbox"
 
     payload = {
         "type": "Accept",
@@ -472,19 +483,14 @@ def send_follow_to_remote_author(local_author, remote_author):
     """
     Send a Follow activity from a local author to a remote author's inbox.
     """
-    known_node = Node.objects.filter(
-        is_active=True,
-        is_approved=True,
-    ).filter(
-        host=remote_author.host
-    ).first()
+    known_node = find_node_for_author(remote_author)
 
     if not known_node:
         logger.warning(f"No active approved node found for host {remote_author.host}")
         return False
 
     remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
-    inbox_url = f"{known_node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
+    inbox_url = f"{known_node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox"
 
     payload = {
         "type": "Follow",
@@ -503,22 +509,20 @@ def send_follow_to_remote_author(local_author, remote_author):
     except requests.exceptions.RequestException as e:
         logger.error(f"Error sending follow to {inbox_url}: {e}")
         return False
-    
+
 
 def send_reject_to_remote_author(local_author, remote_follower):
     """
     Notify a remote follower that their follow request was rejected.
     This lets their node reset the follow status so they can re-request.
     """
-    node = Node.objects.filter(
-        host=remote_follower.host, is_active=True, is_approved=True,
-    ).first()
+    node = find_node_for_author(remote_follower)
     if not node:
         logger.warning(f"No active approved node found for host {remote_follower.host}")
         return False
 
     follower_id = remote_follower.fqid.rstrip("/").split("/")[-1]
-    inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox/"
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{follower_id}/inbox"
 
     payload = {
         "type": "Reject",
@@ -544,17 +548,13 @@ def send_unfollow_to_remote_author(actor, target):
     """
     Send an Unfollow/Undo Follow activity to the remote author's inbox
     """
-    node = Node.objects.filter(
-        host=target.host,
-        is_active=True,
-        is_approved=True,
-    ).first()
+    node = find_node_for_author(target)
 
     if not node:
         logger.warning(f"No active approved node found for host {target.host}")
         return
 
-    inbox_url = f"{node.api_base.rstrip('/')}/authors/{target.fqid.rstrip('/').split('/')[-1]}/inbox/"
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{target.fqid.rstrip('/').split('/')[-1]}/inbox"
 
     unfollow_data = {
         "type": "Unfollow",
