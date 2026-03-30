@@ -1037,6 +1037,8 @@ class InboxView(APIView):
             return self._handle_post(request, author, data)
         elif activity_type == "Like":
             return self._handle_like(request, author, data)
+        elif activity_type == "Unlike":
+            return self._handle_unlike(request, author, data)
         elif activity_type == "Comment":
             return self._handle_comment(request, author, data)
         elif activity_type == "Delete":
@@ -1209,6 +1211,38 @@ class InboxView(APIView):
             return Response({"detail": "Comment like received."}, status=status.HTTP_201_CREATED)
 
         return Response({"detail": "Object not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    def _handle_unlike(self, request, target_author, data):
+        """
+        Handle inbound unlike payloads from external nodes. Deletes like for comment or entry
+        """
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
+
+        obj_raw = data.get("object") or {}
+        object_fqid = obj_raw.get("id") if isinstance(obj_raw, dict) else obj_raw
+
+        if not actor_fqid or not object_fqid:
+            return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        actor = Author.objects.filter(fqid=actor_fqid).first()
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_200_OK)
+        
+        # Delete like from entry first
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if entry:
+            EntryLike.objects.filter(entry=entry, author=actor).delete()
+            return Response({"detail": "Like removed."}, status=status.HTTP_200_OK)
+
+        # Delete like from comment
+        comment = Comment.objects.filter(fqid=object_fqid).first()
+        if comment:
+            CommentLike.objects.filter(comment=comment, author=actor).delete()
+            return Response({"detail": "Comment like removed."}, status=status.HTTP_200_OK)
+
+        return Response({"detail": "Like not found."}, status=status.HTTP_200_OK)
+
 
     def _handle_delete(self, request, target_author, data):
         """
