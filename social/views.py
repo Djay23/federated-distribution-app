@@ -566,10 +566,15 @@ class CommentViewSet(viewsets.ModelViewSet):
             )
         
         comment.soft_delete()
+        current_author = request.user.author_profile
+        if not entry.author.is_local:
+            send_comment_delete_to_remote_author(current_author, comment, entry)
+        else:
+            deliver_comment_delete_to_remote_followers(comment, entry)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class FollowRequestViewSet(viewsets.ModelViewSet):
+class FollowRequestViewSet
     queryset = FollowRequest.objects.all()
     serializer_class = FollowRequestSerializer
     lookup_field = "id"

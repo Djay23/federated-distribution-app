@@ -240,18 +240,24 @@ def _fan_out_to_remote_followers(post_author, payload):
 def deliver_post_delete_to_remote_followers(entry):
     """When a local post is deleted, notify all remote followers."""
     _fan_out_to_remote_followers(entry.author, {
-        "type": "delete",
+        "type": "Delete",
         "actor": entry.author.fqid,
-        "object": entry.fqid,
+        "object": {
+            "id": entry.fqid,
+            "type": "Post",
+        },
     })
 
 
 def deliver_comment_delete_to_remote_followers(comment, entry):
     """When a comment on a local post is deleted, notify all remote followers."""
     _fan_out_to_remote_followers(entry.author, {
-        "type": "delete",
+        "type": "Delete",
         "actor": comment.author.fqid,
-        "object": comment.fqid,
+        "object": {
+            "id": comment.fqid,
+            "type": "Comment",
+        },
     })
 
 
@@ -267,9 +273,12 @@ def send_comment_delete_to_remote_author(local_author, comment, entry):
     inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_id}/inbox"
     try:
         make_authenticated_request("POST", inbox_url, json={
-            "type": "delete",
+            "type": "Delete",
             "actor": local_author.fqid,
-            "object": comment.fqid,
+            "object": {
+                "id": comment.fqid,
+                "type": "Comment",
+            },
         })
     except Exception as e:
         logger.error(f"Error sending comment delete to {inbox_url}: {e}")
