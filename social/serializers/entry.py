@@ -10,6 +10,7 @@ class EntrySerializer(serializers.ModelSerializer):
     author = AuthorSummarySerializer(read_only=True)
     contentType = serializers.CharField(source="content_type")
     published = serializers.DateTimeField(source="published_at", read_only=True)
+    visibility = serializers.SerializerMethodField()
 
     class Meta:
         model = Entry

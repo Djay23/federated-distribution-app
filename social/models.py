@@ -8,7 +8,7 @@ from django.conf import settings
 class EntryVisibility(models.TextChoices):
     PUBLIC = "PUBLIC", "Public"
     UNLISTED = "UNLISTED", "Unlisted"
-    FRIENDS_ONLY = "FRIENDS_ONLY", "FRIENDS"
+    FRIENDS_ONLY = "FRIENDS_ONLY", "friends_only"
     DELETED = "DELETED", "Deleted"
 
 
