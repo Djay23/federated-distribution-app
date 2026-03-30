@@ -39,6 +39,7 @@ from .federation import (
     send_unfollow_to_remote_author,
     sync_pending_outbound_follows,
     send_like_to_remote_author,
+    send_unlike_to_remote_author,
     send_comment_to_remote_author,
     deliver_comment_to_remote_followers,
     deliver_like_to_remote_followers,
@@ -2217,6 +2218,8 @@ def unlike_entry(request, author_id, serial):
         entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         current_author = request.user.author_profile
         EntryLike.objects.filter(entry=entry, author=current_author).delete()
+        if not entry.author.is_local:
+            send_unlike_to_remote_author(current_author, entry)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
 

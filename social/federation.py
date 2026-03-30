@@ -39,6 +39,46 @@ def send_like_to_remote_author(local_author, entry):
         logger.error(f"Error sending Like to {inbox_url}: {e}")
 
 
+def send_unlike_to_remote_author(local_author, entry):
+    """
+    Send an Unlike activity to the inbox of a remote entry's author.
+    Called when a local user unlikes a post that belongs to a remote author.
+    """
+    remote_author = entry.author
+    if remote_author.is_local:
+        return
+
+    node = Node.objects.filter(host=remote_author.host, is_active=True, is_approved=True).first()
+    if not node:
+        logger.warning(f"No active approved node for host {remote_author.host}")
+        return
+
+    remote_author_id = remote_author.fqid.rstrip("/").split("/")[-1]
+    inbox_url = f"{node.api_base.rstrip('/')}/authors/{remote_author_id}/inbox/"
+
+    payload = {
+        "type": "Unlike",
+        "summary": f"{local_author.display_name} removed their like",
+        "author": {
+            "type": "author",
+            "id": local_author.fqid,
+            "host": local_author.host,
+            "displayName": local_author.display_name,
+            "github": local_author.github or "",
+            "profileImage": local_author.profile_image or "",
+        },
+        "actor": local_author.fqid,
+        "object": entry.fqid,
+    }
+
+    try:
+        response = make_authenticated_request("POST", inbox_url, json=payload)
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to send Unlike to {inbox_url}: {response.status_code}")
+    except Exception as e:
+        logger.error(f"Error sending Unlike to {inbox_url}: {e}")
+
+
 def send_comment_to_remote_author(local_author, comment, entry):
     """
     Send a Comment activity to the inbox of a remote entry's author.
