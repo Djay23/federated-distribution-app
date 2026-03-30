@@ -28,7 +28,7 @@ import uuid
 import base64
 
 from .models import Author, Entry, EntryLike, Comment, CommentLike, FollowRequest, EntryVisibility, HostedImage, EntryContentType, Node
-from .forms import AuthorProfileForm, EntryCreateForm, NodeForm
+from .forms import AuthorProfileForm, EntryCreateForm, NodeForm, ImageUploadForm
 from .federation import (
     deliver_entry_to_remote_followers,
     get_or_create_remote_author,
@@ -39,13 +39,16 @@ from .federation import (
     send_unfollow_to_remote_author,
     sync_pending_outbound_follows,
     send_like_to_remote_author,
+    send_unlike_to_remote_author,
     send_comment_to_remote_author,
     deliver_comment_to_remote_followers,
     deliver_like_to_remote_followers,
+    deliver_unlike_to_remote_followers,
     deliver_post_delete_to_remote_followers,
     deliver_comment_delete_to_remote_followers,
     send_comment_delete_to_remote_author,
     send_comment_like_to_remote_author,
+    send_comment_unlike_to_remote_author,
     deliver_comment_like_to_remote_followers,
 )
 from social.utils.relationships import get_followers, get_following, get_friends
@@ -92,13 +95,11 @@ def _node_base_url(request=None):
         return request.build_absolute_uri("/").rstrip("/")
     raise ValueError("Cannot construct canonical URL: BASE_URL is not set and no request is available.")
 
-
 def _api_object_url(path: str, request=None) -> str:
     """Build a full canonical API object URL for this node."""
     base = _node_base_url(request=request)
     normalized = path if path.startswith("/") else f"/{path}"
     return f"{base}{normalized}"
-
 
 def _reopen_follow_request(follow_request, *, fqid=None, summary=None):
     """
@@ -113,7 +114,6 @@ def _reopen_follow_request(follow_request, *, fqid=None, summary=None):
         follow_request.msg_summary = summary
     follow_request.save()
     return follow_request
-
 
 def _deactivate_follow_request(follow_request):
     """
@@ -1037,6 +1037,8 @@ class InboxView(APIView):
             return self._handle_post(request, author, data)
         elif activity_type == "Like":
             return self._handle_like(request, author, data)
+        elif activity_type == "Unlike":
+            return self._handle_unlike(request, author, data)
         elif activity_type == "Comment":
             return self._handle_comment(request, author, data)
         elif activity_type == "Delete":
@@ -1094,10 +1096,10 @@ class InboxView(APIView):
         existing = FollowRequest.objects.filter(actor=actor, object=target_author).first()
         if existing:
             if existing.status == FollowRequest.Status.PENDING:
-                # Already awaiting approval — no action needed
+                # Already awaiting approval: no action needed
                 return Response({"detail": "Follow request already exists."}, status=status.HTTP_200_OK)
             elif existing.status == FollowRequest.Status.REJECTED:
-                # Re-request after being rejected — reset to pending
+                # Re-request after being rejected: reset to pending
                 _reopen_follow_request(
                     existing,
                     fqid=data.get("id") or f"{actor_fqid}/follow/{target_author.fqid}",
@@ -1105,7 +1107,7 @@ class InboxView(APIView):
                 )
                 return Response({"detail": "Follow request received."}, status=status.HTTP_200_OK)
             elif existing.status == FollowRequest.Status.ACCEPTED:
-                # Actor is re-following after a previous accepted follow (e.g. they unfollowed
+                # Actor is re-following after a previous accepted follow (they unfollowed
                 # but their DELETE didn't reach us, or the remote row was stale).
                 # Reset to PENDING so the local author can re-approve.
                 existing.status = FollowRequest.Status.PENDING
@@ -1180,13 +1182,17 @@ class InboxView(APIView):
         """
         Process a Like activity. Object can be an Entry or a Comment fqid.
         """
-        actor_fqid = data.get("actor")
-        object_fqid = data.get("object")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
+        obj_raw = data.get("object") or {}
+        object_fqid = obj_raw.get("id") if isinstance(obj_raw, dict) else obj_raw
 
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid})
+        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author(
+            actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid}
+        )
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1210,12 +1216,46 @@ class InboxView(APIView):
 
         return Response({"detail": "Object not found."}, status=status.HTTP_404_NOT_FOUND)
 
+    def _handle_unlike(self, request, target_author, data):
+        """
+        Handle inbound unlike payloads from external nodes. Deletes like for comment or entry
+        """
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
+
+        obj_raw = data.get("object") or {}
+        object_fqid = obj_raw.get("id") if isinstance(obj_raw, dict) else obj_raw
+
+        if not actor_fqid or not object_fqid:
+            return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        actor = Author.objects.filter(fqid=actor_fqid).first()
+        if not actor:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_200_OK)
+        
+        # Delete like from entry first
+        entry = Entry.objects.filter(fqid=object_fqid).first()
+        if entry:
+            EntryLike.objects.filter(entry=entry, author=actor).delete()
+            return Response({"detail": "Like removed."}, status=status.HTTP_200_OK)
+
+        # Delete like from comment
+        comment = Comment.objects.filter(fqid=object_fqid).first()
+        if comment:
+            CommentLike.objects.filter(comment=comment, author=actor).delete()
+            return Response({"detail": "Comment like removed."}, status=status.HTTP_200_OK)
+
+        return Response({"detail": "Like not found."}, status=status.HTTP_200_OK)
+
+
     def _handle_delete(self, request, target_author, data):
         """
         Process a Delete activity. Soft-deletes the entry or comment if the actor matches.
         """
-        actor_fqid = data.get("actor")
-        object_fqid = data.get("object")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
+        obj_raw = data.get("object") or {}
+        object_fqid = obj_raw.get("id") if isinstance(obj_raw, dict) else obj_raw
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1238,16 +1278,20 @@ class InboxView(APIView):
         Process a Comment activity from a remote node.
         Creates a local Comment so it appears on the post.
         """
-        actor_fqid = data.get("actor")
-        object_fqid = data.get("object")
-        comment_text = data.get("comment", "")
+        actor_raw = data.get("actor") or data.get("author") or {}
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
+        obj_raw = data.get("object") or data.get("entry") or {}
+        object_fqid = obj_raw.get("id") if isinstance(obj_raw, dict) else obj_raw
+        comment_text = data.get("comment") or data.get("content") or ""
         content_type = data.get("contentType", "text/plain")
         comment_fqid = data.get("id")
 
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author({"id": actor_fqid})
+        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author(
+            actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid}
+        )
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1283,11 +1327,15 @@ class InboxView(APIView):
         if not author:
             return Response({"detail": "Author not found."}, status=status.HTTP_400_BAD_REQUEST)
 
-        fqid = data.get("id")
-        if not fqid:
-            return Response({"detail": "Missing post id."}, status=status.HTTP_400_BAD_REQUEST)
+        fqid = data.get("id") or f"{author.fqid.rstrip('/')}/posts/{uuid.uuid4().hex}"
+        # If the remote fqid is somehow too long for our DB field, generate a local one
+        if len(fqid) > 512:
+            fqid = f"{author.fqid.rstrip('/')}/posts/{uuid.uuid4().hex}"
 
-        image_url = data.get("image", "") or ""
+        raw_image = data.get("image") or data.get("imageUrl") or ""
+        # Skip images that are too long for the DB field (e.g. base64 data URLs)
+        image_url = raw_image if len(raw_image) <= 512 else ""
+
         content_type = data.get("contentType", "text/plain")
         # Some nodes place image URLs directly in content for image/* posts.
         if not image_url and isinstance(data.get("content"), str) and str(content_type).startswith("image/"):
@@ -1303,15 +1351,76 @@ class InboxView(APIView):
             "visibility": visibility,
         }
 
-        # this pdate existing post (handles edits, reupload, remove-image). Test if it works :(
+        # Update existing post (handles edits, reupload, remove-image)
         if Entry.objects.filter(fqid=fqid).exists():
-            Entry.objects.filter(fqid=fqid).exclude(visibility="DELETED").update(**fields)
+            entry = Entry.objects.filter(fqid=fqid).exclude(visibility="DELETED").first()
+            if entry:
+                Entry.objects.filter(pk=entry.pk).update(**fields)
+                self._ingest_embedded_interactions(entry, data)
             return Response({"detail": "Post updated."}, status=status.HTTP_200_OK)
 
         serial = fqid.rstrip("/").split("/")[-1]
-        Entry.objects.create(fqid=fqid, serial=serial, author=author, **fields)
+        try:
+            entry = Entry.objects.create(fqid=fqid, serial=serial, author=author, **fields)
+            self._ingest_embedded_interactions(entry, data)
+        except Exception as e:
+            logger.error(f"Failed to create remote entry {fqid}: {e}")
+            return Response({"detail": "Failed to store post."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"detail": "Post received."}, status=status.HTTP_201_CREATED)
-    
+
+    def _ingest_embedded_interactions(self, entry, data):
+        """
+        Some nodes (e.g. wheat) embed likes and comments directly inside the entry payload
+        as paginated collections. Parse and store them so they appear locally without
+        requiring separate inbox POSTs.
+        """
+        # Embedded likes 
+        likes_src = (data.get("likes") or {}).get("src") or []
+        for like_data in likes_src:
+            like_author_raw = like_data.get("author") or like_data.get("actor") or {}
+            like_author_fqid = like_author_raw.get("id") if isinstance(like_author_raw, dict) else like_author_raw
+            if not like_author_fqid:
+                continue
+            like_author = Author.objects.filter(fqid=like_author_fqid).first() or get_or_create_remote_author(
+                like_author_raw if isinstance(like_author_raw, dict) else {"id": like_author_fqid}
+            )
+            if not like_author:
+                continue
+            if not EntryLike.objects.filter(entry=entry, author=like_author).exists():
+                like_fqid = like_data.get("id") or f"{like_author_fqid}/liked/{uuid.uuid4().hex}"
+                try:
+                    EntryLike.objects.create(fqid=like_fqid, entry=entry, author=like_author)
+                except Exception as e:
+                    logger.warning(f"Could not store embedded like {like_fqid}: {e}")
+
+        # Embedded comments 
+        comments_src = (data.get("comments") or {}).get("src") or []
+        for comment_data in comments_src:
+            comment_author_raw = comment_data.get("author") or comment_data.get("actor") or {}
+            comment_author_fqid = comment_author_raw.get("id") if isinstance(comment_author_raw, dict) else comment_author_raw
+            if not comment_author_fqid:
+                continue
+            comment_author = Author.objects.filter(fqid=comment_author_fqid).first() or get_or_create_remote_author(
+                comment_author_raw if isinstance(comment_author_raw, dict) else {"id": comment_author_fqid}
+            )
+            if not comment_author:
+                continue
+            comment_fqid = comment_data.get("id") or f"{comment_author_fqid}/commented/{uuid.uuid4().hex}"
+            if Comment.objects.filter(fqid=comment_fqid).exists():
+                continue
+            comment_text = comment_data.get("comment") or comment_data.get("content") or ""
+            comment_content_type = comment_data.get("contentType", "text/plain")
+            try:
+                Comment.objects.create(
+                    fqid=comment_fqid,
+                    author=comment_author,
+                    entry=entry,
+                    content=comment_text,
+                    content_type=comment_content_type,
+                )
+            except Exception as e:
+                logger.warning(f"Could not store embedded comment {comment_fqid}: {e}")
+
 
 def author_profile_page(request, author_id):
     '''
@@ -2050,7 +2159,6 @@ def public_entries_page(request):
     current_author = request.user.author_profile
     
     # For now, show all local public entries
-    # When federation is implemented, this will also include entries from inbox
     entries = Entry.objects.filter(
         visibility=EntryVisibility.PUBLIC
     ).exclude(
@@ -2102,8 +2210,6 @@ def friends_list_view(request):
         "authors": authors,
         "page_title": "Friends"
     })
-
-from .forms import ImageUploadForm
 
 @login_required
 def image_upload_page(request):
@@ -2166,22 +2272,26 @@ def like_entry(request, author_id, serial):
             new_like = EntryLike.objects.create(fqid=fqid, entry=entry, author=current_author)
             # Deliver like federation
             if not entry.author.is_local:
-                # Liking a remote post — send to the post author's inbox
+                # Liking a remote post: send to the post author's inbox
                 send_like_to_remote_author(current_author, entry)
             else:
-                # Liking a local post — fan out to remote followers of the post author
+                # Liking a local post: fan out to remote followers of the post author
                 deliver_like_to_remote_followers(new_like, entry)
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
 
 @login_required
 def unlike_entry(request, author_id, serial):
-    """
-    Unlike an entry, then redirect back to wherever the user came from.
-    """
     if request.method == "POST":
         entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         current_author = request.user.author_profile
+        
+        # Add fan-out call for local posts
+        if entry.author.is_local:
+            deliver_unlike_to_remote_followers(entry.author, entry.fqid, current_author.fqid)
+        else:
+            send_unlike_to_remote_author(current_author, entry)
+
         EntryLike.objects.filter(entry=entry, author=current_author).delete()
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('public-author-profile-page', kwargs={'author_id': author_id}))
@@ -2211,21 +2321,23 @@ def like_comment(request, author_id, serial, comment_pk):
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
 
-
 @login_required
 def unlike_comment(request, author_id, serial, comment_pk):
-    """
-    Unlike a comment, then redirect back to wherever the user came from.
-    """
     if request.method == "POST":
         entry = get_object_or_404(Entry, author_id=author_id, serial=serial)
         comment = get_object_or_404(Comment, entry=entry, pk=comment_pk, is_deleted=False)
         current_author = request.user.author_profile
         
+        # If the post is on a remote author's node, notify them directly.
+        # If the post is local, fan out the unlike to remote followers.
+        if not entry.author.is_local:
+            send_comment_unlike_to_remote_author(current_author, comment)
+        else:
+            deliver_unlike_to_remote_followers(entry.author, comment.fqid, current_author.fqid)
+
         CommentLike.objects.filter(comment=comment, author=current_author).delete()
 
     return redirect(request.META.get('HTTP_REFERER') or reverse('entry-detail-page', kwargs={'author_id': author_id, 'serial': serial}))
-
 
 @login_required
 def node_list_view(request):
@@ -2233,7 +2345,6 @@ def node_list_view(request):
         return HttpResponseForbidden("Admin access required.")
     nodes = Node.objects.all().order_by('display_name')
     return render(request, 'social/nodes/node_list.html', {'nodes': nodes})
-
 
 @login_required
 def node_create_view(request):
@@ -2248,7 +2359,6 @@ def node_create_view(request):
         form = NodeForm()
     return render(request, 'social/nodes/node_form.html', {'form': form, 'action': 'Add'})
 
-
 @login_required
 def node_edit_view(request, node_id):
     if not request.user.is_staff:
@@ -2262,7 +2372,6 @@ def node_edit_view(request, node_id):
     else:
         form = NodeForm(instance=node)
     return render(request, 'social/nodes/node_form.html', {'form': form, 'action': 'Edit', 'node': node})
-
 
 @login_required
 def node_delete_view(request, node_id):
