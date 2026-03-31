@@ -569,7 +569,7 @@ def send_follow_to_remote_author(local_author, remote_author):
     payload = {
         "type": "follow",
         "summary": f"{local_author.display_name} wants to follow {remote_author.display_name}",
-        "id": f"{local_author.fqid.rstrip('/')}/follow/{remote_author_id}",
+        "id": f"{local_author.fqid.rstrip('/')}/follow/{uuid.uuid4()}",
         "actor": _author_dict(local_author),
         "object": _author_dict(remote_author),
     }
