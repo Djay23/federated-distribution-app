@@ -44,7 +44,7 @@ from .federation import (
     deliver_comment_to_remote_followers,
     deliver_like_to_remote_followers,
     deliver_unlike_to_remote_followers,
-    deliver_post_delete_to_remote_followers,
+    deliver_entry_to_remote_followers,
     deliver_comment_delete_to_remote_followers,
     send_comment_delete_to_remote_author,
     send_comment_like_to_remote_author,
@@ -329,7 +329,7 @@ class EntryViewSet(viewsets.ModelViewSet):
             )
         
         entry.soft_delete()
-        deliver_post_delete_to_remote_followers(entry)
+        deliver_entry_to_remote_followers(entry)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -1812,7 +1812,7 @@ def author_delete_page(request, author_id, serial):
 
     if request.method == "POST":
         entry.soft_delete() # in node management deleted entries are local and preserved in db
-        deliver_post_delete_to_remote_followers(entry)
+        deliver_entry_to_remote_followers(entry)
         return redirect(reverse("public-author-profile-page", kwargs={"author_id": author.id}))
 
     return render(
