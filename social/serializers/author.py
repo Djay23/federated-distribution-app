@@ -12,6 +12,7 @@ class AuthorSerializer(serializers.ModelSerializer):
     profileImage = serializers.URLField(source="profile_image", required=False, allow_blank=True)
     host = serializers.SerializerMethodField()
     web = serializers.SerializerMethodField()
+    serial = serializers.SerializerMethodField()
 
     class Meta:
         model = Author
@@ -38,7 +39,15 @@ class AuthorSerializer(serializers.ModelSerializer):
     
     def get_web(self, obj):
         fqid = obj.fqid or ""
-        return fqid.replace("/api/authors/", "/authors/", 1)
+
+        web = fqid.replace("/api/authors/", "/authors/", 1)
+        if not web.endswith("/"):
+            web += "/"
+        return web
+
+    def get_serial(self, obj):
+        fqid = obj.fqid or ""
+        return fqid.rstrip("/").split("/")[-1]
 
 class AuthorSummarySerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
@@ -48,6 +57,8 @@ class AuthorSummarySerializer(serializers.ModelSerializer):
     profileImage = serializers.URLField(source="profile_image", required=False, allow_blank=True)
     host = serializers.SerializerMethodField()
     web = serializers.SerializerMethodField()
+    serial = serializers.SerializerMethodField()
+
 
     class Meta:
         model = Author
@@ -64,4 +75,11 @@ class AuthorSummarySerializer(serializers.ModelSerializer):
     
     def get_web(self, obj):
         fqid = obj.fqid or ""
-        return fqid.replace("/api/authors/", "/authors/", 1)
+        web = fqid.replace("/api/authors/", "/authors/", 1)
+        if not web.endswith("/"):
+            web += "/"
+        return web
+
+    def get_serial(self, obj):
+        fqid = obj.fqid or ""
+        return fqid.rstrip("/").split("/")[-1]

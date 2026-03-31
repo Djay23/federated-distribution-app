@@ -25,6 +25,7 @@ def find_node_for_author(author):
 def _author_dict(author):
     """Build a full author dict for outbound payloads (wheat/midnight format)."""
     fqid = author.fqid or ""
+    serial = fqid.rstrip("/").split("/")[-1]
     if "/api/authors/" in fqid:
         host = fqid[:fqid.index("/api/authors/")] + "/api/"
     else:
@@ -32,10 +33,12 @@ def _author_dict(author):
 
     # remove /api from profile page path
     web = fqid.replace("/api/authors/", "/authors/", 1)
-
+    if not web.endswith("/"):
+        web += "/"
     return {
         "type": "author",
         "id": fqid,
+        "serial": serial,
         "host": host,
         "displayName": author.display_name,
         "github": author.github or "",
