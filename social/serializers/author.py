@@ -10,7 +10,8 @@ class AuthorSerializer(serializers.ModelSerializer):
     displayName = serializers.CharField(source="display_name")
     description = serializers.CharField(required=False, allow_blank=True)
     profileImage = serializers.URLField(source="profile_image", required=False, allow_blank=True)
-    page = serializers.URLField(source="web", read_only=True)
+    host = serializers.SerializerMethodField()
+    web = serializers.SerializerMethodField()
 
     class Meta:
         model = Author
@@ -23,12 +24,21 @@ class AuthorSerializer(serializers.ModelSerializer):
             "description",
             "github",
             "profileImage",
-            "page",
+            "web"
         ]
 
     def get_type(self, obj):
         return "author"
-
+    
+    def get_host(self, obj):
+        fqid = obj.fqid or ""
+        if "/api/authors/" in fqid:
+            return fqid[:fqid.index("/api/authors/")] + "/api/"
+        return obj.host
+    
+    def get_web(self, obj):
+        fqid = obj.fqid or ""
+        return fqid.replace("/api/authors/", "/authors/", 1)
 
 class AuthorSummarySerializer(serializers.ModelSerializer):
     type = serializers.SerializerMethodField()
@@ -36,11 +46,22 @@ class AuthorSummarySerializer(serializers.ModelSerializer):
     displayName = serializers.CharField(source="display_name")
     description = serializers.CharField(required=False, allow_blank=True)
     profileImage = serializers.URLField(source="profile_image", required=False, allow_blank=True)
-    page = serializers.URLField(source="web", read_only=True)
+    host = serializers.SerializerMethodField()
+    web = serializers.SerializerMethodField()
 
     class Meta:
         model = Author
-        fields = ["type", "id", "host", "displayName", "description", "profileImage", "page"]
+        fields = ["type", "id", "host", "displayName", "description", "profileImage", "web"]
 
     def get_type(self, obj):
         return "author"
+    
+    def get_host(self, obj):
+        fqid = obj.fqid or ""
+        if "/api/authors/" in fqid:
+            return fqid[:fqid.index("/api/authors/")] + "/api/"
+        return obj.host
+    
+    def get_web(self, obj):
+        fqid = obj.fqid or ""
+        return fqid.replace("/api/authors/", "/authors/", 1)

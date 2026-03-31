@@ -577,7 +577,10 @@ def send_follow_to_remote_author(local_author, remote_author):
             inbox_url,
             json=payload,
         )
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to send Follow to {inbox_url}: {response.status_code}")
         return response.status_code in [200, 201, 202, 204]
+    
     except requests.exceptions.RequestException as e:
         logger.error(f"Error sending follow to {inbox_url}: {e}")
         return False
