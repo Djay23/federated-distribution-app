@@ -44,7 +44,6 @@ from .federation import (
     deliver_comment_to_remote_followers,
     deliver_like_to_remote_followers,
     deliver_unlike_to_remote_followers,
-    deliver_post_delete_to_remote_followers,
     deliver_entry_to_remote_followers,
     deliver_comment_delete_to_remote_followers,
     send_comment_delete_to_remote_author,
@@ -330,7 +329,7 @@ class EntryViewSet(viewsets.ModelViewSet):
             )
         
         entry.soft_delete()
-        deliver_post_delete_to_remote_followers(entry)
+        deliver_entry_to_remote_followers(entry)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

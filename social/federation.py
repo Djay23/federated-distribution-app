@@ -249,19 +249,6 @@ def _fan_out_to_remote_followers(post_author, payload):
         except Exception as e:
             logger.error(f"Error fanning-out to {inbox_url}: {e}")
 
-
-def deliver_post_delete_to_remote_followers(entry):
-    """When a local post is deleted, notify all remote followers."""
-    _fan_out_to_remote_followers(entry.author, {
-        "type": "Delete",
-        "actor": entry.author.fqid,
-        "object": entry.fqid,
-    })
-    entry_data = dict(EntrySerializer(entry).data)
-    entry_data["type"] = "Post"
-    _fan_out_to_remote_followers(entry.author, entry_data)
-
-
 def deliver_comment_delete_to_remote_followers(comment, entry):
     """When a comment on a local post is deleted, notify all remote followers."""
     _fan_out_to_remote_followers(entry.author, {
@@ -272,7 +259,6 @@ def deliver_comment_delete_to_remote_followers(comment, entry):
             "type": "Comment",
         },
     })
-
 
 def send_comment_delete_to_remote_author(local_author, comment, entry):
     """When a comment on a remote post is deleted, notify the post author's inbox."""
