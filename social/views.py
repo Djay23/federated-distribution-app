@@ -1058,7 +1058,9 @@ class InboxView(APIView):
         The remote node rejected our follow request — set local FollowRequest to REJECTED
         so the button shows 'Follow' again and the user can re-request.
         """
-        actor_fqid = data.get("actor")  # remote author who rejected
+        actor_raw = data.get("actor") or {}  # remote author who rejected
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
+        
         obj = data.get("object", {})
         our_author_fqid = obj.get("actor") if isinstance(obj, dict) else None
 
