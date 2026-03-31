@@ -19,6 +19,7 @@ class AuthorSerializer(serializers.ModelSerializer):
         fields = [
             "type",
             "id",
+            "serial",
             "url",
             "host",
             "displayName",
@@ -62,7 +63,7 @@ class AuthorSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Author
-        fields = ["type", "id", "host", "displayName", "description", "profileImage", "web"]
+        fields = ["type", "id", "serial", "host", "displayName", "description", "profileImage", "web"]
 
     def get_type(self, obj):
         return "author"
