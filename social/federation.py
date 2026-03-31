@@ -24,13 +24,26 @@ def find_node_for_author(author):
 
 def _author_dict(author):
     """Build a full author dict for outbound payloads (wheat/midnight format)."""
+    fqid = author.fqid or ""
+    serial = fqid.rstrip("/").split("/")[-1]
+    if "/api/authors/" in fqid:
+        host = fqid[:fqid.index("/api/authors/")] + "/api/"
+    else:
+        host = author.host
+
+    # remove /api from profile page path
+    web = fqid.replace("/api/authors/", "/authors/", 1)
+    if not web.endswith("/"):
+        web += "/"
     return {
         "type": "author",
-        "id": author.fqid,
-        "host": author.host,
+        "id": fqid,
+        "serial": serial,
+        "host": host,
         "displayName": author.display_name,
         "github": author.github or "",
         "profileImage": author.profile_image or "",
+        "web": web,
     }
 
 
@@ -556,7 +569,7 @@ def send_follow_to_remote_author(local_author, remote_author):
     payload = {
         "type": "follow",
         "summary": f"{local_author.display_name} wants to follow {remote_author.display_name}",
-        "id": f"{local_author.fqid.rstrip('/')}/follow/{remote_author_id}",
+        "id": f"{local_author.fqid.rstrip('/')}/follow/{uuid.uuid4()}",
         "actor": _author_dict(local_author),
         "object": _author_dict(remote_author),
     }
@@ -567,7 +580,10 @@ def send_follow_to_remote_author(local_author, remote_author):
             inbox_url,
             json=payload,
         )
+        if response.status_code not in [200, 201, 202, 204]:
+            logger.warning(f"Failed to send Follow to {inbox_url}: {response.status_code}")
         return response.status_code in [200, 201, 202, 204]
+    
     except requests.exceptions.RequestException as e:
         logger.error(f"Error sending follow to {inbox_url}: {e}")
         return False
