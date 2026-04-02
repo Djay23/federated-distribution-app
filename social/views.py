@@ -1051,6 +1051,9 @@ class InboxView(APIView):
             return self._handle_delete(request, author, data)
         else:
             return Response({"detail": f"Unsupported activity type: {activity_type}"}, status=status.HTTP_400_BAD_REQUEST)
+    
+    def put(self, request, author_id):
+        return self.post(request, author_id)
 
     def _handle_reject(self, request, target_author, data):
         """
