@@ -1052,7 +1052,7 @@ class InboxView(APIView):
         else:
             return Response({"detail": f"Unsupported activity type: {activity_type}"}, status=status.HTTP_400_BAD_REQUEST)
     
-    # Handle put requests
+    # Handle put request
     def put(self, request, author_id):
         return self.post(request, author_id)
 
