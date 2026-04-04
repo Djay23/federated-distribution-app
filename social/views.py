@@ -1051,6 +1051,10 @@ class InboxView(APIView):
             return self._handle_delete(request, author, data)
         else:
             return Response({"detail": f"Unsupported activity type: {activity_type}"}, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Handle put request
+    def put(self, request, author_id):
+        return self.post(request, author_id)
 
     def _handle_reject(self, request, target_author, data):
         """
@@ -1058,7 +1062,9 @@ class InboxView(APIView):
         The remote node rejected our follow request — set local FollowRequest to REJECTED
         so the button shows 'Follow' again and the user can re-request.
         """
-        actor_fqid = data.get("actor")  # remote author who rejected
+        actor_raw = data.get("actor") or {}  # remote author who rejected
+        actor_fqid = actor_raw.get("id") if isinstance(actor_raw, dict) else actor_raw
+        
         obj = data.get("object", {})
         our_author_fqid = obj.get("actor") if isinstance(obj, dict) else None
 
