@@ -17,3 +17,4 @@ class EntryLikeSerializer(serializers.ModelSerializer):
 
     def get_type(self, obj):
         return "like"
+ 

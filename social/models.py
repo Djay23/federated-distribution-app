@@ -8,7 +8,7 @@ from django.conf import settings
 class EntryVisibility(models.TextChoices):
     PUBLIC = "PUBLIC", "Public"
     UNLISTED = "UNLISTED", "Unlisted"
-    FRIENDS_ONLY = "FRIENDS_ONLY", "Friends-only"
+    FRIENDS_ONLY = "FRIENDS_ONLY", "friends only"
     DELETED = "DELETED", "Deleted"
 
 
@@ -17,7 +17,6 @@ class EntryContentType(models.TextChoices):
     MARKDOWN = "text/markdown", "CommonMark"
     IMAGE_JPEG = "image/jpeg", "JPEG"
     IMAGE_PNG = "image/png", "PNG"
-
 
 # Create your models here.
 class Author(models.Model):
