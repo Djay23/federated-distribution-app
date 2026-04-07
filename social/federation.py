@@ -420,22 +420,30 @@ def get_or_create_remote_author(author_data):
 
         profile_img = author_data.get("profileImage") or author_data.get("profile_image")
         
-        updates = {}
-        if is_uuid_name:
-            provided_name = author_data.get("displayName") or author_data.get("display_name")
-            if not provided_name or not profile_img:
-                try:
-                    response = make_authenticated_request("GET", fqid, timeout=5)
-                    if response.status_code == 200:
-                        remote_profile = response.json()
-                        provided_name = provided_name or remote_profile.get("displayName") or remote_profile.get("display_name")
-                        profile_img = profile_img or remote_profile.get("profileImage") or remote_profile.get("profile_image")
-                except Exception as e:
-                    logger.warning(f"Could not fetch remote author profile from {fqid}: {e}")
+        profile_img = author_data.get("profileImage") or author_data.get("profile_image")
+        provided_name = author_data.get("displayName") or author_data.get("display_name")
+        
+        # If the existing user doesn't have a profile image or has a UUID name, we must fetch
+        needs_fetch = False
+        if is_uuid_name and not provided_name:
+            needs_fetch = True
+        if not getattr(existing, 'profile_image', None) and not profile_img:
+            needs_fetch = True
             
-            if provided_name:
-                updates["display_name"] = provided_name
+        if needs_fetch:
+            try:
+                response = make_authenticated_request("GET", fqid, timeout=5)
+                if response.status_code == 200:
+                    remote_profile = response.json()
+                    provided_name = provided_name or remote_profile.get("displayName") or remote_profile.get("display_name")
+                    profile_img = profile_img or remote_profile.get("profileImage") or remote_profile.get("profile_image")
+            except Exception as e:
+                logger.warning(f"Could not fetch remote author profile from {fqid}: {e}")
                 
+        updates = {}
+        if is_uuid_name and provided_name:
+            updates["display_name"] = provided_name
+            
         if profile_img is not None and getattr(existing, 'profile_image', None) != profile_img:
             updates["profile_image"] = profile_img or ""
             
@@ -642,3 +650,39 @@ def send_unfollow_to_remote_author(actor, target):
             logger.warning(f"Failed to deliver Unfollow to {inbox_url}: {response.status_code}")
     except requests.exceptions.RequestException as e:
         logger.error(f"Error delivering Unfollow to {inbox_url}: {e}")
+
+def sync_all_remote_profiles():
+    """
+    Iterates over all remote authors and forcefully fetches their latest
+    profile information (like displayName and profileImage).
+    Call this periodically or via a management command to adapt to changes
+    from other nodes when they aren't actively posting.
+    """
+    from social.models import Author
+    from social.utils.network import make_authenticated_request
+
+    remote_authors = Author.objects.filter(is_local=False)
+    updated_count = 0
+    for author in remote_authors:
+        try:
+            response = make_authenticated_request("GET", author.fqid, timeout=10)
+            if response.status_code == 200:
+                data = response.json()
+                profile_img = data.get("profileImage") or data.get("profile_image")
+                display_name = data.get("displayName") or data.get("display_name")
+                
+                updates = {}
+                if profile_img and getattr(author, 'profile_image', None) != profile_img:
+                    updates['profile_image'] = profile_img
+                if display_name and getattr(author, 'display_name', None) != display_name:
+                    updates['display_name'] = display_name
+                    
+                if updates:
+                    for k, v in updates.items():
+                        setattr(author, k, v)
+                    author.save(update_fields=list(updates.keys()))
+                    updated_count += 1
+        except Exception as e:
+            logger.warning(f"Failed to sync remote profile for {author.fqid}: {e}")
+            
+    return updated_count
