@@ -420,6 +420,7 @@ def get_or_create_remote_author(author_data):
 
         profile_img = author_data.get("profileImage") or author_data.get("profile_image")
         
+        updates = {}
         if is_uuid_name:
             provided_name = author_data.get("displayName") or author_data.get("display_name")
             if not provided_name or not profile_img:
@@ -432,16 +433,16 @@ def get_or_create_remote_author(author_data):
                 except Exception as e:
                     logger.warning(f"Could not fetch remote author profile from {fqid}: {e}")
             
-            updates = {}
             if provided_name:
                 updates["display_name"] = provided_name
-            if profile_img is not None:
-                updates["profile_image"] = profile_img or ""
                 
-            if updates:
-                for k, v in updates.items():
-                    setattr(existing, k, v)
-                existing.save(update_fields=list(updates.keys()))
+        if profile_img is not None and getattr(existing, 'profile_image', None) != profile_img:
+            updates["profile_image"] = profile_img or ""
+            
+        if updates:
+            for k, v in updates.items():
+                setattr(existing, k, v)
+            existing.save(update_fields=list(updates.keys()))
 
         return existing
 
