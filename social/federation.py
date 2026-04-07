@@ -418,22 +418,30 @@ def get_or_create_remote_author(author_data):
         except (ValueError, AttributeError):
             is_uuid_name = False
 
+        profile_img = author_data.get("profileImage") or author_data.get("profile_image")
+        
         if is_uuid_name:
             provided_name = author_data.get("displayName") or author_data.get("display_name")
-            if not provided_name:
+            if not provided_name or not profile_img:
                 try:
                     response = make_authenticated_request("GET", fqid, timeout=5)
                     if response.status_code == 200:
                         remote_profile = response.json()
-                        provided_name = (
-                            remote_profile.get("displayName")
-                            or remote_profile.get("display_name")
-                        )
+                        provided_name = provided_name or remote_profile.get("displayName") or remote_profile.get("display_name")
+                        profile_img = profile_img or remote_profile.get("profileImage") or remote_profile.get("profile_image")
                 except Exception as e:
                     logger.warning(f"Could not fetch remote author profile from {fqid}: {e}")
+            
+            updates = {}
             if provided_name:
-                existing.display_name = provided_name
-                existing.save(update_fields=["display_name"])
+                updates["display_name"] = provided_name
+            if profile_img is not None:
+                updates["profile_image"] = profile_img or ""
+                
+            if updates:
+                for k, v in updates.items():
+                    setattr(existing, k, v)
+                existing.save(update_fields=list(updates.keys()))
 
         return existing
 
@@ -446,15 +454,15 @@ def get_or_create_remote_author(author_data):
     display_name = author_data.get("displayName") or author_data.get("display_name")
 
     # If no display name was provided, fetch the author's profile from their remote node
-    if not display_name:
+    profile_img = author_data.get("profileImage") or author_data.get("profile_image")
+
+    if not display_name or not profile_img:
         try:
             response = make_authenticated_request("GET", fqid, timeout=5)
             if response.status_code == 200:
                 remote_profile = response.json()
-                display_name = (
-                    remote_profile.get("displayName")
-                    or remote_profile.get("display_name")
-                )
+                display_name = display_name or remote_profile.get("displayName") or remote_profile.get("display_name")
+                profile_img = profile_img or remote_profile.get("profileImage") or remote_profile.get("profile_image")
         except Exception as e:
             logger.warning(f"Could not fetch remote author profile from {fqid}: {e}")
 
@@ -466,6 +474,7 @@ def get_or_create_remote_author(author_data):
         fqid=fqid,
         host=host,
         display_name=display_name,
+        profile_image=profile_img or "",
         is_local=False,
     )
     return remote_author

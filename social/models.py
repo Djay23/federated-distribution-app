@@ -104,6 +104,15 @@ class Author(models.Model):
     def is_remote(self) -> bool:
         return not self.is_local
 
+    @property
+    def safe_profile_image(self) -> str:
+        from django.urls import reverse
+        if not self.profile_image:
+            return ""
+        if self.is_local:
+            return self.profile_image
+        return reverse('proxy-author-profile-image', kwargs={'author_id': self.id})
+
     def __str__(self) -> str:
         return f"Author({self.display_name})"
 

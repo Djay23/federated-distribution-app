@@ -41,8 +41,8 @@
                     style="text-decoration: none; color: inherit;">
                     <div class="feature-card"
                         style="text-align: center; cursor: pointer; transition: transform 0.2s; height: 100%; box-sizing: border-box;">
-                        {% if p_author.profile_image %}
-                        <img src="{{ p_author.profile_image }}" width="80" height="80" alt="{{ p_author.display_name }}"
+                        {% if p_author.safe_profile_image %}
+                        <img src="{{ p_author.safe_profile_image }}" width="80" height="80" alt="{{ p_author.display_name }}"
                             style="border-radius: 50%; object-fit: cover; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                         {% else %}
                         <div

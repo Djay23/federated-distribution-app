@@ -2398,3 +2398,28 @@ def node_delete_view(request, node_id):
         node.delete()
         return redirect('node-list')
     return render(request, 'social/nodes/node_confirm_delete.html', {'node': node})
+
+def proxy_author_profile_image(request, author_id):
+    """
+    Fetch the remote author's profile image and proxy it to circumvent CORS and Basic Auth.
+    """
+    from django.shortcuts import get_object_or_404
+    from django.http import HttpResponseRedirect, HttpResponse, Http404
+    from social.models import Author
+    from social.utils.network import make_authenticated_request
+    
+    author = get_object_or_404(Author, id=author_id)
+    if not author.profile_image:
+        raise Http404("No profile image")
+        
+    if author.is_local:
+        return HttpResponseRedirect(author.profile_image)
+        
+    response = make_authenticated_request('GET', author.profile_image, stream=True)
+    if response.status_code == 200 and response.headers.get('Content-Type', '').startswith('image/'):
+        return HttpResponse(
+            response.content,
+            content_type=response.headers.get('Content-Type')
+        )
+    else:
+        raise Http404("Could not fetch remote image")
