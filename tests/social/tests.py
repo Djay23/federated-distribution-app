@@ -4,13 +4,12 @@ from rest_framework import status
 
 from social.models import Author, Entry, EntryContentType, EntryVisibility, FollowRequest
 
-'''
+
 class EntryViewSetAPITests(APITestCase):
     def setUp(self):
         self.owner_user = User.objects.create_user(username="owner", password="pass123")
         self.other_user = User.objects.create_user(username="other", password="pass123")
 
-        # Signal already created these Author rows
         self.owner_author = Author.objects.get(user=self.owner_user)
         self.owner_author.display_name = "Owner"
         if hasattr(self.owner_author, "is_local"):
@@ -43,13 +42,10 @@ class EntryViewSetAPITests(APITestCase):
             visibility=EntryVisibility.FRIENDS_ONLY,
         )
 
-    def test_list_entries_unauthenticated_sees_only_public(self):
+    def test_list_entries_unauthenticated_fails(self):
         url = f"/api/authors/{self.owner_author.id}/posts/"
         response = self.client.get(url)
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["title"], "Public Post")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_list_entries_owner_sees_all(self):
         self.client.force_login(self.owner_user)
@@ -68,7 +64,7 @@ class EntryViewSetAPITests(APITestCase):
             "visibility": "PUBLIC",
         })
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_create_entry_wrong_user_fails(self):
         self.client.force_login(self.other_user)
@@ -97,7 +93,13 @@ class EntryViewSetAPITests(APITestCase):
         self.assertEqual(response.data["type"], "post")
         self.assertIn("id", response.data)
 
-    def test_retrieve_public_entry_unauthenticated(self):
+    def test_retrieve_public_entry_unauthenticated_fails(self):
+        url = f"/api/authors/{self.owner_author.id}/posts/{self.public_entry.serial}/"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_retrieve_public_entry_authenticated(self):
+        self.client.force_login(self.other_user)
         url = f"/api/authors/{self.owner_author.id}/posts/{self.public_entry.serial}/"
         response = self.client.get(url)
 
@@ -105,6 +107,7 @@ class EntryViewSetAPITests(APITestCase):
         self.assertEqual(response.data["title"], "Public Post")
 
     def test_retrieve_friends_only_entry_non_friend_fails(self):
+        self.client.force_login(self.other_user)
         url = f"/api/authors/{self.owner_author.id}/posts/{self.friends_entry.serial}/"
         response = self.client.get(url)
 
@@ -177,6 +180,7 @@ class EntryViewSetAPITests(APITestCase):
 
     def test_retrieve_deleted_entry_returns_404(self):
         self.public_entry.soft_delete()
+        self.client.force_login(self.owner_user)
 
         url = f"/api/authors/{self.owner_author.id}/posts/{self.public_entry.serial}/"
         response = self.client.get(url)
@@ -198,8 +202,8 @@ class CommentViewSetAPITests(APITestCase):
         self.author1.save()
 
         self.author2, _ = Author.objects.get_or_create(
-        user=self.user2,
-        defaults={"display_name": "Author 2", "is_local": True},
+            user=self.user2,
+            defaults={"display_name": "Author 2", "is_local": True},
         )
         self.author2.display_name = "Author 2"
         self.author2.is_local = True
@@ -225,6 +229,7 @@ class CommentViewSetAPITests(APITestCase):
             content_type=EntryContentType.PLAIN,
         )
 
+        self.client.force_login(self.user1)
         url = f"/api/authors/{self.author1.id}/posts/{self.entry.serial}/comments/"
         response = self.client.get(url)
 
@@ -331,6 +336,7 @@ class EntryLikeViewSetAPITests(APITestCase):
             author=self.author2,
         )
 
+        self.client.force_login(self.user1)
         url = f"/api/authors/{self.author1.id}/posts/{self.entry.serial}/likes/"
         response = self.client.get(url)
 
@@ -508,6 +514,7 @@ class FollowersViewSetAPITests(APITestCase):
             status=FollowRequest.Status.ACCEPTED,
         )
 
+        self.client.force_login(self.user2)
         url = f"/api/authors/{self.author2.id}/followers/"
         response = self.client.get(url)
 
@@ -523,6 +530,7 @@ class FollowersViewSetAPITests(APITestCase):
             status=FollowRequest.Status.ACCEPTED,
         )
 
+        self.client.force_login(self.user2)
         url = f"/api/authors/{self.author2.id}/followers/{self.author1.id}/"
         response = self.client.get(url)
 
@@ -530,6 +538,7 @@ class FollowersViewSetAPITests(APITestCase):
         self.assertEqual(response.data["type"], "author")
 
     def test_check_non_follower_returns_404(self):
+        self.client.force_login(self.user2)
         url = f"/api/authors/{self.author2.id}/followers/{self.author1.id}/"
         response = self.client.get(url)
 
@@ -582,10 +591,10 @@ class LikedViewSetAPITests(APITestCase):
             author=self.author1,
         )
 
+        self.client.force_login(self.user1)
         url = f"/api/authors/{self.author1.id}/liked/"
         response = self.client.get(url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["type"], "likes")
         self.assertEqual(response.data["count"], 1)
-'''

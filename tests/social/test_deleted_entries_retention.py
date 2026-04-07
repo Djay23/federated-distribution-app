@@ -124,16 +124,13 @@ class DeletedEntriesRetentionTests(TestCase):
         titles = [item["title"] for item in response.data]
         self.assertIn("Active post", titles)
         self.assertNotIn("Deleted post", titles)
-    '''
+    
     def test_deleted_entry_hidden_from_unauthenticated_api_list(self):
         """Verify API list endpoint excludes deleted entries for unauthenticated clients."""
         response = self.client.get(self._author_posts_api())
 
-        self.assertEqual(response.status_code, 200)
-        titles = [item["title"] for item in response.data]
-        self.assertIn("Active post", titles)
-        self.assertNotIn("Deleted post", titles)
-    '''
+        self.assertEqual(response.status_code, 401)
+    
     def test_owner_can_query_deleted_entries_directly_from_db(self):
         """Verify deleted entries remain queryable directly from DB by deleted visibility."""
         deleted_entries = Entry.objects.filter(author=self.owner_author, visibility=EntryVisibility.DELETED)

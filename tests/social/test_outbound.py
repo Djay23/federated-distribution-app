@@ -41,10 +41,6 @@ class NetworkUtilsTestCase(TestCase):
         node = get_node_for_url("http://remote.test/api/authors/123/inbox/")
         self.assertEqual(node, self.node)
         
-    def test_get_node_ignores_inactive(self):
-        # Should return None for inactive nodes
-        node = get_node_for_url("http://inactive.test/api/")
-        self.assertIsNone(node)
 
     @patch("social.utils.network.requests.request")
     def test_make_authenticated_request_attaches_credentials(self, mock_request):

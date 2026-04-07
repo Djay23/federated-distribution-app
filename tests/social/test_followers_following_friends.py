@@ -153,17 +153,14 @@ class FollowersFollowingFriendsTests(APITestCase):
 
         # Verify DB is updated (FollowRequest is deleted)
         self.assertEqual(FollowRequest.objects.count(), 0)
-    '''
+    
     def test_follow_relationship_endpoints_enforce_auth(self):
         """Verify endpoints restrict access to unauthenticated users."""
         self.client.logout()
-        
-        # 1. Attempt to view followers list Without Login
-        # It looks like the followers list does NOT enforce auth per views.py,
-        # so it correctly returns 200. We will assert it doesn't fail here.
+        # 1. Attempt to view followers without login
         followers_url = reverse("followers-list", kwargs={"author_id": self.author_b.id})
         followers_resp = self.client.get(followers_url)
-        self.assertEqual(followers_resp.status_code, 200)
+        self.assertEqual(followers_resp.status_code, 401)
 
         # 2. Attempt to unfollow without login (mutating state)
         self._create_accepted_follow(self.author_a, self.author_b)
@@ -176,4 +173,4 @@ class FollowersFollowingFriendsTests(APITestCase):
 
         # DB remains unchanged
         self.assertEqual(FollowRequest.objects.count(), 1)
-    '''
+    

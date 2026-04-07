@@ -419,9 +419,9 @@ class ProfilePublicEntriesAPITests(TestCase):
         self.assertIn("Kept Post", entry_titles)
         self.assertNotIn("To Be Deleted", entry_titles)
         self.assertEqual(len(entry_titles), 1)
-    '''
+    
     def test_api_unauthenticated_access(self):
-        """Verify unauthenticated users can still access public entries"""
+        """Verify unauthenticated users cant access public entries"""
         
         Entry.objects.create(
             author=self.alice,
@@ -435,16 +435,9 @@ class ProfilePublicEntriesAPITests(TestCase):
         # No authentication
         response = self.api_client.get(self.api_url)
         
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         
-        # Parse response
-        if isinstance(response.data, list):
-            entries = response.data
-        else:
-            entries = response.data.get('results', response.data.get('src', []))
-        
-        self.assertIn("Public API Post", [e['title'] for e in entries])
-    '''
+    
     def test_api_returns_404_for_nonexistent_author(self):
         """Verify 404 is returned for invalid author ID"""
         

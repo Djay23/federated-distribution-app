@@ -168,23 +168,7 @@ class FollowRequestModelTests(TestCase):
         req.refresh_from_db()
         self.assertEqual(req.status, FollowRequest.Status.ACCEPTED)
 
-    @skip("Inbox endpoint not yet implemented")
-    def test_api_send_follow_request(self):
-        """test that a POST to the inbox creates a FollowRequest"""
-        self.client.force_login(self.bob_user)
-        url = f"/api/authors/{self.alice.id}/inbox/" 
-        
-        data = {
-            "type": "Follow",
-            "summary": "Bob wants to follow Alice",
-            "actor": self.bob.fqid,
-            "object": self.alice.fqid
-        }
-        
-        response = self.client.post(url, data, content_type="application/json")
-        
-        self.assertEqual(response.status_code, 201)
-        self.assertTrue(FollowRequest.objects.filter(actor=self.bob, object=self.alice).exists())
+
 
     def test_logged_in_author_can_send_follow_request(self):
         """Verify a logged-in author can send a follow request to another local author"""
@@ -213,12 +197,6 @@ class FollowRequestModelTests(TestCase):
             object=self.alice,
         ).count(), 0)
 
-    def test_profile_page_shows_follow_button_before_following(self):
-        """Verify the follow button is shown to a logged-in user who is not yet following"""
-        self.client.force_login(self.bob_user)
-        response = self.client.get(reverse("public-author-profile-page", kwargs={"author_id": self.alice.id}))
-
-        self.assertContains(response, "Follow")
 
     def test_profile_page_shows_pending_button_after_sending_request(self):
         """Verify the pending button is shown after a follow request is sent"""

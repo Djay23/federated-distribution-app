@@ -250,7 +250,7 @@ class AuthorPublicProfilePageTests(TestCase):
         response = self.client.get(self._profile_url(self.alice_author))
 
         self.assertContains(response, "Pending")
-    '''
+    
     @patch("social.views.sync_pending_outbound_follows")
     def test_fresh_remote_pending_follow_does_not_auto_sync(self, mock_sync):
         """A fresh remote follow should stay pending on the immediate profile redirect."""
@@ -273,7 +273,7 @@ class AuthorPublicProfilePageTests(TestCase):
 
         self.assertContains(response, "Pending")
         mock_sync.assert_not_called()
-    '''
+    
     def test_accepted_follow_request_shows_unfollow_button(self):
         """Verify accepted follow state shows the unfollow action in the UI."""
         FollowRequest.objects.create(

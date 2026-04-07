@@ -1,9 +1,11 @@
 import json
+import base64
 from django.test import TestCase
 from django.urls import reverse
 from django.contrib.auth.models import User
-from social.models import Author, FollowRequest
+from social.models import Author, FollowRequest, Node
 from unittest import skip
+from unittest.mock import patch, Mock
 
 class InboxAPITests(TestCase):
     def setUp(self):
@@ -87,38 +89,69 @@ class InboxAPITests(TestCase):
         req.refresh_from_db()
         self.assertEqual(req.status, FollowRequest.Status.REJECTED)
 
-    @skip("Pending implementation")
-    def test_inbox_receives_follow_activity(self):
-        """US/36: API must create a FollowRequest when a Follow JSON is POSTed to the inbox"""
-        url = f"/api/authors/{self.alice.id}/inbox/" 
-        
+    
+    def _basic_auth(self, username, password):
+        creds = base64.b64encode(f"{username}:{password}".encode()).decode()
+        return f"Basic {creds}"
+    
+    @patch("social.federation.make_authenticated_request")
+    def test_inbox_receives_follow_activity(self, mock_request):
+        """US/36: inbox creates a PENDING FollowRequest for a node-authenticated Follow."""
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": "http://remote.test/api/authors/bob",
+            "displayName": "Bob",
+            "host": "http://remote.test/",
+            "url": "http://remote.test/api/authors/bob",
+        }
+        mock_request.return_value = mock_response
+
+        url = f"/api/authors/{self.alice.id}/inbox/"
+
+        node_user = "remote_in"
+        node_pass = "remote_pass"
+
+        Node.objects.create(
+            host="http://remote.test",
+            api_base="http://remote.test/api/",
+            display_name="Remote Node",
+            is_active=True,
+            is_approved=True,
+            inbound_username=node_user,
+            inbound_password=node_pass,
+        )
+
         follow_data = {
             "type": "Follow",
             "summary": "Bob wants to follow Alice",
-            "actor": self.bob.fqid,
-            "object": self.alice.fqid
+            "actor": "http://remote.test/api/authors/bob",
+            "object": self.alice.fqid,
         }
-        
-        self.client.force_login(self.bob_user)
+
         response = self.client.post(
-            url, 
-            data=json.dumps(follow_data), 
-            content_type="application/json"
+            url,
+            data=json.dumps(follow_data),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=self._basic_auth(node_user, node_pass),
         )
-        
+
         self.assertEqual(response.status_code, 201)
-        
-        #Verify The relationship is actually formed in the DB
-        self.assertTrue(FollowRequest.objects.filter(
-            actor=self.bob, 
-            object=self.alice
-        ).exists())
-        
-        #Verify it is initially PENDING
-        req = FollowRequest.objects.get(actor=self.bob, object=self.alice)
+
+        remote_bob = Author.objects.get(fqid="http://remote.test/api/authors/bob")
+
+        self.assertTrue(
+            FollowRequest.objects.filter(
+                actor=remote_bob,
+                object=self.alice,
+            ).exists()
+        )
+
+        req = FollowRequest.objects.get(actor=remote_bob, object=self.alice)
         self.assertEqual(req.status, FollowRequest.Status.PENDING)
     
-    @skip("Pending implementation")
+    
     def test_inbox_requires_auth(self):
         """Unauthenticated users cannot send follows to the inbox"""
         url = f"/api/authors/{self.alice.id}/inbox/"
@@ -128,7 +161,7 @@ class InboxAPITests(TestCase):
         
         self.assertIn(response.status_code, [401, 403])
 
-    @skip("Pending implementation")
+    
     def test_inbox_rejects_malformed_follow(self):
         """API should reject JSON missing the 'actor' or 'object'"""
         url = f"/api/authors/{self.alice.id}/inbox/"
