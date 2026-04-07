@@ -420,7 +420,8 @@ def get_or_create_remote_author(author_data):
 
         profile_img = author_data.get("profileImage") or author_data.get("profile_image")
         
-        profile_img = author_data.get("profileImage") or author_data.get("profile_image")
+        profile_img_raw = author_data.get("profileImage") or author_data.get("profile_image")
+        profile_img = profile_img_raw if profile_img_raw and len(profile_img_raw) <= 512 else ""
         provided_name = author_data.get("displayName") or author_data.get("display_name")
         
         # If the existing user doesn't have a profile image or has a UUID name, we must fetch
@@ -436,7 +437,8 @@ def get_or_create_remote_author(author_data):
                 if response.status_code == 200:
                     remote_profile = response.json()
                     provided_name = provided_name or remote_profile.get("displayName") or remote_profile.get("display_name")
-                    profile_img = profile_img or remote_profile.get("profileImage") or remote_profile.get("profile_image")
+                    raw_img = remote_profile.get("profileImage") or remote_profile.get("profile_image")
+                    profile_img = profile_img or (raw_img if raw_img and len(raw_img) <= 512 else "")
             except Exception as e:
                 logger.warning(f"Could not fetch remote author profile from {fqid}: {e}")
                 
