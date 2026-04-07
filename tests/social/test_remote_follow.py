@@ -233,7 +233,8 @@ class RemoteFollowTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(FollowRequest.objects.count(), 0)
 
-    def test_inbox_accepts_known_node_follow_and_creates_follow_request(self):
+    @patch("social.federation.make_authenticated_request")
+    def test_inbox_accepts_known_node_follow_and_creates_follow_request(self, mock_request):
         Node.objects.create(
             host="http://remote.test",
             api_base="http://remote.test/api/",
@@ -270,7 +271,7 @@ class RemoteFollowTests(TestCase):
 
         self.assertIsNotNone(follow_request)
         self.assertFalse(remote_author.is_local)
-
+    
     def test_inbox_accepts_known_node_post_and_creates_entry(self):
         Node.objects.create(
             host="http://remote.test",

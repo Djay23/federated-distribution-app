@@ -77,7 +77,7 @@ class ImageFederationTests(TestCase):
         kwargs = mock_request.call_args.kwargs
         self.assertIn("json", kwargs)
         payload = kwargs["json"]
-        self.assertEqual(payload["type"], "Post")
+        self.assertEqual(payload["type"], "entry")
         self.assertEqual(payload["image"], self.entry.image)
 
     def test_inbox_post_persists_image_url(self):
@@ -85,7 +85,7 @@ class ImageFederationTests(TestCase):
         inbox_view = InboxView.as_view()
 
         payload = {
-            "type": "Post",
+            "type": "entry",
             "id": "http://remote.test/api/authors/remote-1/posts/post-with-image",
             "actor": self.remote_author.fqid,
             "title": "Remote image post",

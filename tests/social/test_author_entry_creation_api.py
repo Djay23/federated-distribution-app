@@ -77,7 +77,7 @@ class AuthorEntryCreationApiTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["contentType"], "text/markdown")
-        self.assertEqual(response.data["visibility"], "FRIENDS_ONLY")
+        self.assertEqual(response.data["visibility"], "FRIENDS")
 
     def test_non_owner_cannot_create_under_other_author(self):
         self.client.force_login(self.other_user)

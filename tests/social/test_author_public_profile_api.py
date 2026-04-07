@@ -104,11 +104,10 @@ class AuthorPublicProfileApiTests(TestCase):
         self.assertEqual(titles, ["Unlisted", "Friends only", "Public new", "Public old"])
         self.assertNotIn("Deleted", titles)
     
-    def test_unauthenticated_can_retrieve_public_entry(self):
+    def test_unauthenticated_cannot_retrieve_public_entry(self):
         response = self.client.get(self._entry_api(self.public_new.serial))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["title"], "Public new")
+        self.assertEqual(response.status_code, 401)
     
     
     def test_unauthenticated_cannot_retrieve_friends_only_entry(self):

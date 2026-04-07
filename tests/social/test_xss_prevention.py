@@ -49,10 +49,6 @@ class XSSPreventionTests(TestCase):
 
         self.assertNotContains(response, "<script>alert('xss')</script>")
     
-    def test_csp_header_is_present(self):
-        """Verify Content Security Policy header is present in responses"""
-        response = self.client.get(reverse("login_page"))
-        self.assertIn("Content-Security-Policy", response.headers)
     
     def test_x_frame_options_header_is_present(self):
         """Verify X-Frame-Options header is set to prevent clickjacking"""

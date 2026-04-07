@@ -116,7 +116,7 @@ class FriendsOnlyEntriesAPITests(TestCase):
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['title'], "Friends Only Post")
-        self.assertEqual(response.data['visibility'], "FRIENDS_ONLY")
+        self.assertEqual(response.data['visibility'], "FRIENDS")
 
     def test_api_non_friend_cannot_see_friends_only_entry_in_post_list(self):
         """Non-friend should not see friends-only entry in author's post list"""
@@ -208,7 +208,7 @@ class FriendsOnlyEntriesAPITests(TestCase):
         
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['title'], "New Friends Only Post")
-        self.assertEqual(response.data['visibility'], "FRIENDS_ONLY")
+        self.assertEqual(response.data['visibility'], "FRIENDS")
         
         # Verify it was created in database
         self.assertTrue(Entry.objects.filter(

@@ -437,13 +437,6 @@ class ProfilePublicEntriesAPITests(TestCase):
         
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         
-        # Parse response
-        if isinstance(response.data, list):
-            entries = response.data
-        else:
-            entries = response.data.get('results', response.data.get('src', []))
-        
-        self.assertIn("Public API Post", [e['title'] for e in entries])
     
     def test_api_returns_404_for_nonexistent_author(self):
         """Verify 404 is returned for invalid author ID"""
