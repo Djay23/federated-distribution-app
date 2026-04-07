@@ -9,6 +9,13 @@ router.register("authors", views.AuthorViewSet, basename="author")
 urlpatterns = [
     path("", include(router.urls)),
     
+    # Proxy Author Profile Image
+    path(
+        "authors/<uuid:author_id>/profile-image/",
+        views.proxy_author_profile_image,
+        name="proxy-author-profile-image",
+    ),
+    
     # Hosted Images
     path(
         "images/",

@@ -39,8 +39,8 @@
     <div class="container">
         <!-- Hero Profile Card -->
         <div class="welcome-card" style="display: flex; flex-direction: column; align-items: center; gap: 15px;">
-            {% if author.profile_image %}
-            <img src="{{ author.profile_image }}" width="120" height="120" alt="{{ author.display_name }} profile image"
+            {% if author.safe_profile_image %}
+            <img src="{{ author.safe_profile_image }}" width="120" height="120" alt="{{ author.display_name }} profile image"
                 style="border-radius: 50%; object-fit: cover; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
             {% endif %}
 
@@ -136,8 +136,8 @@
                 onclick="window.location=this.dataset.detailUrl" style="cursor: pointer;">
                 <div class="post-card-header">
                     <div class="post-card-avatar">
-                        {% if entry.author.profile_image %}
-                        <img src="{{ entry.author.profile_image }}" alt="">
+                        {% if entry.author.safe_profile_image %}
+                        <img src="{{ entry.author.safe_profile_image }}" alt="">
                         {% else %}
                         {{ entry.author.display_name|first|upper }}
                         {% endif %}

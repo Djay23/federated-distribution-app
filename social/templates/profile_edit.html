@@ -41,9 +41,9 @@
                     <div style="width: 110px; height: 110px; border-radius: 50%; overflow: hidden;
                                 background: var(--color-muted-teal); display: flex; align-items: center;
                                 justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.15); flex-shrink: 0;">
-                        {% if author.profile_image %}
+                        {% if author.safe_profile_image %}
                         <img id="avatar-preview"
-                             src="{{ author.profile_image }}"
+                             src="{{ author.safe_profile_image }}"
                              alt="Profile image"
                              style="width: 100%; height: 100%; object-fit: cover;">
                         {% else %}
@@ -114,7 +114,7 @@
     <script>
         const fileInput = document.getElementById('id_upload_image');
         const urlInput  = document.getElementById('id_profile_image');
-        const originalSrc = '{{ author.profile_image|escapejs }}';
+        const originalSrc = '{{ author.safe_profile_image|escapejs }}';
 
         if (fileInput) {
             fileInput.style.display = 'none';

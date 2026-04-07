@@ -1097,9 +1097,7 @@ class InboxView(APIView):
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
         actor_data = actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid}
-        actor = Author.objects.filter(fqid=actor_fqid).first()
-        if not actor:
-            actor = get_or_create_remote_author(actor_data)
+        actor = get_or_create_remote_author(actor_data)
 
         if not actor:
             return Response({"detail": "Actor not found."}, status=status.HTTP_400_BAD_REQUEST)
@@ -1202,7 +1200,7 @@ class InboxView(APIView):
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author(
+        actor = get_or_create_remote_author(
             actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid}
         )
         if not actor:
@@ -1301,7 +1299,7 @@ class InboxView(APIView):
         if not actor_fqid or not object_fqid:
             return Response({"detail": "Missing actor or object."}, status=status.HTTP_400_BAD_REQUEST)
 
-        actor = Author.objects.filter(fqid=actor_fqid).first() or get_or_create_remote_author(
+        actor = get_or_create_remote_author(
             actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid}
         )
         if not actor:
@@ -1333,9 +1331,7 @@ class InboxView(APIView):
         if not actor_fqid:
             return Response({"detail": "Missing actor."}, status=status.HTTP_400_BAD_REQUEST)
 
-        author = Author.objects.filter(fqid=actor_fqid).first()
-        if not author:
-            author = get_or_create_remote_author(actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid})
+        author = get_or_create_remote_author(actor_raw if isinstance(actor_raw, dict) else {"id": actor_fqid})
         if not author:
             return Response({"detail": "Author not found."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1397,7 +1393,7 @@ class InboxView(APIView):
             like_author_fqid = like_author_raw.get("id") if isinstance(like_author_raw, dict) else like_author_raw
             if not like_author_fqid:
                 continue
-            like_author = Author.objects.filter(fqid=like_author_fqid).first() or get_or_create_remote_author(
+            like_author = get_or_create_remote_author(
                 like_author_raw if isinstance(like_author_raw, dict) else {"id": like_author_fqid}
             )
             if not like_author:
@@ -1416,7 +1412,7 @@ class InboxView(APIView):
             comment_author_fqid = comment_author_raw.get("id") if isinstance(comment_author_raw, dict) else comment_author_raw
             if not comment_author_fqid:
                 continue
-            comment_author = Author.objects.filter(fqid=comment_author_fqid).first() or get_or_create_remote_author(
+            comment_author = get_or_create_remote_author(
                 comment_author_raw if isinstance(comment_author_raw, dict) else {"id": comment_author_fqid}
             )
             if not comment_author:
@@ -2398,3 +2394,28 @@ def node_delete_view(request, node_id):
         node.delete()
         return redirect('node-list')
     return render(request, 'social/nodes/node_confirm_delete.html', {'node': node})
+
+def proxy_author_profile_image(request, author_id):
+    """
+    Fetch the remote author's profile image and proxy it to circumvent CORS and Basic Auth.
+    """
+    from django.shortcuts import get_object_or_404
+    from django.http import HttpResponseRedirect, HttpResponse, Http404
+    from social.models import Author
+    from social.utils.network import make_authenticated_request
+    
+    author = get_object_or_404(Author, id=author_id)
+    if not author.profile_image:
+        raise Http404("No profile image")
+        
+    if author.is_local:
+        return HttpResponseRedirect(author.profile_image)
+        
+    response = make_authenticated_request('GET', author.profile_image, stream=True)
+    if response.status_code == 200 and response.headers.get('Content-Type', '').startswith('image/'):
+        return HttpResponse(
+            response.content,
+            content_type=response.headers.get('Content-Type')
+        )
+    else:
+        raise Http404("Could not fetch remote image")

@@ -37,8 +37,8 @@
             <div class="post-card post-card-detail">
                 <div class="post-card-header">
                     <div class="post-card-avatar">
-                        {% if entry.author.profile_image %}
-                        <img src="{{ entry.author.profile_image }}" alt="">
+                        {% if entry.author.safe_profile_image %}
+                        <img src="{{ entry.author.safe_profile_image }}" alt="">
                         {% else %}
                         {{ entry.author.display_name|default:"U"|first|upper }}
                         {% endif %}
