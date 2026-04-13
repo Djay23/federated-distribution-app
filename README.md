@@ -1,6 +1,6 @@
 # 🍋 Lime — Distributed Social Network
 
-A federated social network platform built for CMPUT 404 (Web Architecture) at the University of Alberta. Lime allows users across **independently hosted nodes** to connect, follow, and share posts with each other — similar to how Mastodon works, but built from scratch.
+A federated social network platform. Lime allows users across **independently hosted nodes** to connect, follow, and share posts with each other — similar to how Mastodon works, but built from scratch.
 
 Think Twitter + Facebook, except different instances of the app can communicate across servers. A user on Node A can follow, send posts to, and receive content from a user on Node B.
 
